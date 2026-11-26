@@ -1993,8 +1993,11 @@ impl WindowInner {
         self.focus_item_position_tracker.init(
             self.context().change_handler_queue(),
             (item.downgrade(), self.window_adapter_weak.clone(), on_moved),
-            |(item, _, _)| {
+            |(item, window_adapter, _)| {
                 let Some(item) = item.upgrade() else { return Default::default() };
+                if let Some(window_adapter) = window_adapter.upgrade() {
+                    let _ = WindowInner::from_pub(window_adapter.window()).popups_generation();
+                }
                 Some(item.map_to_native_window(item.geometry().origin))
             },
             |(item, window_adapter, on_moved), _| {
@@ -2782,6 +2785,11 @@ impl WindowInner {
             is_open_setter,
             properties_tracker,
         });
+        if self.focus_item.borrow().upgrade().is_some_and(|item| {
+            ItemTreeRc::ptr_eq(&root_of(item.item_tree().clone()), popup_componentrc)
+        }) {
+            self.focus_ancestors_popups.set(self.active_popups.borrow().len());
+        }
         self.bump_popups_generation();
 
         self.update_popup_properties(popup_id);
