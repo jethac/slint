@@ -271,6 +271,7 @@ pub(super) fn cached_paragraphs<'a>(
     wrap: TextWrap,
     line_height_factor: Option<f32>,
     width_only: bool,
+    layout_builder: &super::shaping::LayoutWithoutLineBreaksBuilder,
     window: &crate::api::Window,
     font_context: &std::cell::RefCell<FontContext>,
     shape: &dyn Fn(Option<(Vec<TextParagraph>, TextSource)>) -> (Vec<TextParagraph>, TextSource),
@@ -317,6 +318,10 @@ pub(super) fn cached_paragraphs<'a>(
                 || (!width_only && entry.line_height_factor != line_height_factor)
                 || entry.paragraphs.is_none()
                 || entry.font_generation != font_generation
+                || entry
+                    .source
+                    .as_ref()
+                    .is_some_and(|source| !source.matches_font_axes(layout_builder))
         },
     );
     entry.last_used = cache.generation.get();

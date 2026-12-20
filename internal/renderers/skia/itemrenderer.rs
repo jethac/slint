@@ -1,7 +1,7 @@
 // Copyright © SixtyFPS GmbH <info@slint.dev>
 // SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-4.0
 
-// cSpell: ignore COLR rrect skpath
+// cSpell: ignore COLR rrect skpath Minkowski unspread
 
 use std::pin::Pin;
 
@@ -17,8 +17,8 @@ use i_slint_core::item_rendering::{
 };
 use i_slint_core::items::{ImageFit, ImageRendering, ItemRc, Layer, Opacity, RenderingResult};
 use i_slint_core::lengths::{
-    LogicalBorderRadius, LogicalPoint, LogicalPx, LogicalRect, LogicalSize, LogicalVector,
-    PhysicalPx, RectLengths, ScaleFactor, SizeLengths, logical_size_from_api,
+    LogicalPoint, LogicalPx, LogicalRect, LogicalSize, LogicalVector, PhysicalPx, RectLengths,
+    ScaleFactor, SizeLengths, logical_size_from_api,
 };
 use i_slint_core::textlayout::sharedparley::{self, GlyphRenderer, fontique};
 use i_slint_core::window::WindowInner;
@@ -135,7 +135,10 @@ impl<'a> SkiaItemRenderer<'a> {
             skia_safe::AlphaType::Premul,
         );
 
-        if let Some(radius) = shadow_options.opaque_source_radius() {
+        let outline = shadow_options.element_outline();
+        if outline.is_none()
+            && let Some(radius) = shadow_options.opaque_source_radius()
+        {
             let radius = radius.spread(shadow_options.spread.get());
             let rounded_rect = to_skia_rrect(
                 &PhysicalRect::new(shadow_options.shape_origin(), shape_size),
@@ -153,6 +156,65 @@ impl<'a> SkiaItemRenderer<'a> {
             let mut surface = canvas.new_surface(&image_info, None)?;
             surface.canvas().clear(skia_safe::Color::TRANSPARENT);
             surface.canvas().draw_rrect(rounded_rect, &paint);
+            return Some(surface.image_snapshot());
+        }
+
+        if let Some(outline) = &outline
+            && shadow_options.opaque_source_radius().is_some()
+        {
+            let mut paint = crate::solid_paint(&shadow_options.color);
+            paint.set_anti_alias(true);
+            if shadow_options.blur.get() > 0. {
+                paint.set_mask_filter(skia_safe::MaskFilter::blur(
+                    skia_safe::BlurStyle::Normal,
+                    shadow_options.blur_sigma(),
+                    None,
+                ));
+            }
+            let mut surface = canvas.new_surface(&image_info, None)?;
+            let surface_canvas = surface.canvas();
+            surface_canvas.clear(skia_safe::Color::TRANSPARENT);
+            let spread = shadow_options.spread.get();
+            let target = PhysicalRect::new(
+                PhysicalPoint::new(
+                    shadow_options.shape_origin().x + spread.max(0.),
+                    shadow_options.shape_origin().y + spread.max(0.),
+                ),
+                PhysicalSize::new(shadow_options.width.get(), shadow_options.height.get()),
+            );
+            let path = outline_to_skia_path(outline, target);
+            let band = if spread != 0. {
+                let mut stroke_paint = skia_safe::Paint::default();
+                stroke_paint.set_style(skia_safe::PaintStyle::Stroke);
+                stroke_paint.set_stroke_width(2. * spread.abs());
+                stroke_paint.set_stroke_join(skia_safe::PaintJoin::Round);
+                stroke_paint.set_stroke_cap(skia_safe::PaintCap::Round);
+                let mut stroked = skia_safe::PathBuilder::new();
+                skia_safe::path_utils::fill_path_with_paint(
+                    &path,
+                    &stroke_paint,
+                    &mut stroked,
+                    None,
+                    None,
+                )
+                .then(|| stroked.detach())
+            } else {
+                None
+            };
+            let silhouette = if spread > 0. {
+                let mut builder = skia_safe::PathBuilder::new();
+                builder.set_fill_type(skia_safe::PathFillType::Winding);
+                builder.add_path(&path, skia_safe::path::AddPathMode::Append);
+                if let Some(band) = &band {
+                    builder.add_path(band, skia_safe::path::AddPathMode::Append);
+                }
+                builder.detach()
+            } else if let Some(band) = band {
+                skia_safe::op(&path, &band, skia_safe::PathOp::Difference).unwrap_or(path)
+            } else {
+                path
+            };
+            surface_canvas.draw_path(&silhouette, &paint);
             return Some(surface.image_snapshot());
         }
 
@@ -177,18 +239,36 @@ impl<'a> SkiaItemRenderer<'a> {
         if !layout.background_rect.is_empty()
             && let Some(paint) = paint_for(background.clone())
         {
-            source_canvas.draw_rrect(
-                to_skia_rrect(&layout.background_rect, &layout.background_radius),
-                &paint,
-            );
+            match &outline {
+                Some(outline) => {
+                    source_canvas
+                        .draw_path(&outline_to_skia_path(outline, layout.background_rect), &paint);
+                }
+                None => {
+                    source_canvas.draw_rrect(
+                        to_skia_rrect(&layout.background_rect, &layout.background_radius),
+                        &paint,
+                    );
+                }
+            }
         }
         if layout.border_width.get() > 0.
             && let Some(mut paint) = paint_for(layout.border_color.clone())
         {
             paint.set_style(skia_safe::PaintStyle::Stroke);
             paint.set_stroke_width(layout.border_width.get());
-            source_canvas
-                .draw_rrect(to_skia_rrect(&layout.border_rect, &layout.border_radius), &paint);
+            match &outline {
+                Some(outline) => {
+                    source_canvas
+                        .draw_path(&outline_to_skia_path(outline, layout.border_rect), &paint);
+                }
+                None => {
+                    source_canvas.draw_rrect(
+                        to_skia_rrect(&layout.border_rect, &layout.border_radius),
+                        &paint,
+                    );
+                }
+            }
         }
         let source = surface.image_snapshot();
         let mut output = canvas.new_surface(&image_info, None)?;
@@ -234,10 +314,9 @@ impl<'a> SkiaItemRenderer<'a> {
             skia_safe::AlphaType::Premul,
         );
 
-        let geometry_rrect = to_skia_rrect(
-            &PhysicalRect::new(PhysicalPoint::zero(), PhysicalSize::new(width, height)),
-            &radius,
-        );
+        let outline = shadow_options.element_outline();
+        let geometry_rect =
+            PhysicalRect::new(PhysicalPoint::zero(), PhysicalSize::new(width, height));
 
         // Inner "hole" rrect: geometry inset by spread on each side, translated by offset.
         // A spread past half a side collapses the hole to the center, as in CSS.
@@ -249,14 +328,6 @@ impl<'a> SkiaItemRenderer<'a> {
             hole_width,
             hole_height,
         );
-        let inner_radius = shadow_options.inner_radius();
-        let inner_rrect = to_skia_rrect(
-            &PhysicalRect::new(
-                PhysicalPoint::new(inner_rect.left, inner_rect.top),
-                PhysicalSize::new(inner_rect.width(), inner_rect.height()),
-            ),
-            &inner_radius,
-        );
 
         // Outer rect inflated well beyond the geometry so its blurred edge falls outside the clip.
         let inflate = blur + spread.abs() + offset_x.abs() + offset_y.abs() + 16.;
@@ -266,7 +337,59 @@ impl<'a> SkiaItemRenderer<'a> {
         let mut path_builder = skia_safe::PathBuilder::new();
         path_builder.set_fill_type(skia_safe::PathFillType::EvenOdd);
         path_builder.add_rect(outer_rect, None, None);
-        path_builder.add_rrect(inner_rrect, None, None);
+        match &outline {
+            None => {
+                let inner_rrect = to_skia_rrect(
+                    &PhysicalRect::new(
+                        PhysicalPoint::new(inner_rect.left, inner_rect.top),
+                        PhysicalSize::new(inner_rect.width(), inner_rect.height()),
+                    ),
+                    &shadow_options.inner_radius(),
+                );
+                path_builder.add_rrect(inner_rrect, None, None);
+            }
+            Some(outline) => {
+                // The hole is the outline eroded by a positive spread —
+                // fill(outline) minus the band the stroke of width 2·spread
+                // covers — and dilated by a negative one — fill ∪ band —
+                // both translated by the inset offset.
+                let hole_path = outline_to_skia_path(
+                    outline,
+                    PhysicalRect::new(PhysicalPoint::new(offset_x, offset_y), geometry_rect.size),
+                );
+                let hole = if spread != 0. {
+                    let mut stroke_paint = skia_safe::Paint::default();
+                    stroke_paint.set_style(skia_safe::PaintStyle::Stroke);
+                    stroke_paint.set_stroke_width(2. * spread.abs());
+                    stroke_paint.set_stroke_join(skia_safe::PaintJoin::Round);
+                    stroke_paint.set_stroke_cap(skia_safe::PaintCap::Round);
+                    let mut band = skia_safe::PathBuilder::new();
+                    if skia_safe::path_utils::fill_path_with_paint(
+                        &hole_path,
+                        &stroke_paint,
+                        &mut band,
+                        None,
+                        None,
+                    ) {
+                        skia_safe::op(
+                            &hole_path,
+                            &band.detach(),
+                            if spread > 0. {
+                                skia_safe::PathOp::Difference
+                            } else {
+                                skia_safe::PathOp::Union
+                            },
+                        )
+                        .unwrap_or_else(|| hole_path.clone())
+                    } else {
+                        hole_path.clone()
+                    }
+                } else {
+                    hole_path
+                };
+                path_builder.add_path(&hole, skia_safe::path::AddPathMode::Append);
+            }
+        }
         let path = path_builder.detach();
 
         let mut paint = crate::solid_paint(&shadow_options.color);
@@ -282,7 +405,16 @@ impl<'a> SkiaItemRenderer<'a> {
         let mut surface = canvas.new_surface(&image_info, None)?;
         let surface_canvas = surface.canvas();
         surface_canvas.clear(skia_safe::Color::TRANSPARENT);
-        surface_canvas.clip_rrect(geometry_rrect, None, true);
+        match &outline {
+            None => {
+                let geometry_rrect = to_skia_rrect(&geometry_rect, &radius);
+                surface_canvas.clip_rrect(geometry_rrect, None, true);
+            }
+            Some(outline) => {
+                let clip = outline_to_skia_path(outline, geometry_rect);
+                surface_canvas.clip_path(&clip, None, true);
+            }
+        }
         surface_canvas.draw_path(&path, &paint);
         Some(surface.image_snapshot())
     }
@@ -712,29 +844,52 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         };
         let brush_width = layout.brush_size.width_length();
         let brush_height = layout.brush_size.height_length();
+        let outline = rect.outline();
 
         if let Some(mut fill_paint) =
             self.brush_to_paint(rect.background(), brush_width, brush_height)
         {
-            let background_rect = to_skia_rrect(&layout.background_rect, &layout.background_radius);
-            fill_paint.set_style(skia_safe::PaintStyle::Fill);
-            if !background_rect.is_rect() || self.needs_anti_alias() {
-                fill_paint.set_anti_alias(true);
+            match &outline {
+                i_slint_core::graphics::ElementOutline::Rectangle(..) => {
+                    let background_rect =
+                        to_skia_rrect(&layout.background_rect, &layout.background_radius);
+                    fill_paint.set_style(skia_safe::PaintStyle::Fill);
+                    if !background_rect.is_rect() || self.needs_anti_alias() {
+                        fill_paint.set_anti_alias(true);
+                    }
+                    self.canvas.draw_rrect(background_rect, &fill_paint);
+                }
+                outline => {
+                    let path = outline_to_skia_path(outline, layout.background_rect);
+                    fill_paint.set_style(skia_safe::PaintStyle::Fill);
+                    fill_paint.set_anti_alias(true);
+                    self.canvas.draw_path(&path, &fill_paint);
+                }
             }
-            self.canvas.draw_rrect(background_rect, &fill_paint);
         }
 
         if layout.border_width.get() > 0.0
             && let Some(mut border_paint) =
                 self.brush_to_paint(layout.border_color, brush_width, brush_height)
         {
-            let border_rect = to_skia_rrect(&layout.border_rect, &layout.border_radius);
-            border_paint.set_style(skia_safe::PaintStyle::Stroke);
-            border_paint.set_stroke_width(layout.border_width.get());
-            if !border_rect.is_rect() || self.needs_anti_alias() {
-                border_paint.set_anti_alias(true);
+            match &outline {
+                i_slint_core::graphics::ElementOutline::Rectangle(..) => {
+                    let border_rect = to_skia_rrect(&layout.border_rect, &layout.border_radius);
+                    border_paint.set_style(skia_safe::PaintStyle::Stroke);
+                    border_paint.set_stroke_width(layout.border_width.get());
+                    if !border_rect.is_rect() || self.needs_anti_alias() {
+                        border_paint.set_anti_alias(true);
+                    }
+                    self.canvas.draw_rrect(border_rect, &border_paint);
+                }
+                outline => {
+                    let path = outline_to_skia_path(outline, layout.border_rect);
+                    border_paint.set_style(skia_safe::PaintStyle::Stroke);
+                    border_paint.set_stroke_width(layout.border_width.get());
+                    border_paint.set_anti_alias(true);
+                    self.canvas.draw_path(&path, &border_paint);
+                }
             }
-            self.canvas.draw_rrect(border_rect, &border_paint);
         }
     }
 
@@ -817,7 +972,7 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
                     path.fitted_path_events(item_rc)?;
 
                 let mut builder = skia_safe::PathBuilder::new();
-                builder.set_fill_type(match path.fill_rule() {
+                builder.set_fill_type(match path.effective_fill_rule() {
                     i_slint_core::items::FillRule::Evenodd => skia_safe::PathFillType::EvenOdd,
                     i_slint_core::items::FillRule::Nonzero | _ => skia_safe::PathFillType::Winding,
                 });
@@ -999,7 +1154,12 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
             return;
         };
         self.canvas.save();
-        self.combine_clip(LogicalRect::from_size(size), backdrop_blur.logical_border_radius());
+        self.combine_clip(
+            LogicalRect::from_size(size),
+            &i_slint_core::graphics::ElementOutline::Rectangle(
+                backdrop_blur.logical_border_radius(),
+            ),
+        );
         let paint = Self::backdrop_layer_paint(self.current_state.alpha);
         let layer = skia_safe::canvas::SaveLayerRec::default()
             .bounds(&bounds)
@@ -1010,10 +1170,22 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         self.canvas.restore();
     }
 
-    fn combine_clip(&mut self, rect: LogicalRect, radius: LogicalBorderRadius) -> bool {
-        let rounded_rect =
-            to_skia_rrect(&(rect * self.scale_factor), &(radius * self.scale_factor));
-        self.canvas.clip_rrect(rounded_rect, None, true);
+    fn combine_clip(
+        &mut self,
+        rect: LogicalRect,
+        outline: &i_slint_core::graphics::ElementOutline,
+    ) -> bool {
+        match outline {
+            i_slint_core::graphics::ElementOutline::Rectangle(radius) => {
+                let rounded_rect =
+                    to_skia_rrect(&(rect * self.scale_factor), &(*radius * self.scale_factor));
+                self.canvas.clip_rrect(rounded_rect, None, true);
+            }
+            outline => {
+                let path = outline_to_skia_path(outline, rect * self.scale_factor);
+                self.canvas.clip_path(&path, None, true);
+            }
+        }
         self.canvas.local_clip_bounds().is_some()
     }
 
@@ -1029,6 +1201,63 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
 
     fn current_transform(&self) -> i_slint_core::lengths::ItemTransform {
         self.current_state.transform
+    }
+
+    /// The elevation shadow of an element via Skia's own
+    /// `SkShadowUtils::DrawShadow` — the Android ambient + spot model the
+    /// ported `i_slint_core::graphics::shadow` rasterizer mirrors for the
+    /// other renderers. The path is fitted into the item's bounds in physical
+    /// pixels, matching the physical space the canvas transform operates in;
+    /// the light comes back from `elevation_light` in device space, which is
+    /// exactly what `DrawShadow` expects for `light_pos`.
+    #[allow(clippy::unnecessary_cast)] // Coord
+    fn draw_elevation_shadow(
+        &mut self,
+        shadow_item: Pin<&i_slint_core::items::ElevationShadow>,
+        _self_rc: &ItemRc,
+        size: LogicalSize,
+    ) {
+        use i_slint_core::graphics::shadow;
+
+        let geom = LogicalRect::from(size);
+        let scale_factor = self.scale_factor.get();
+        let z = shadow_item.elevation().get() as f32 * scale_factor;
+        if z < shadow::MIN_HEIGHT {
+            return;
+        }
+        let caster_alpha = shadow_item.caster_alpha();
+        let ambient_color =
+            shadow::effective_ambient_color(shadow_item.ambient_shadow_color(), caster_alpha);
+        let spot_color =
+            shadow::effective_spot_color(shadow_item.spot_shadow_color(), caster_alpha);
+        if ambient_color.alpha() == 0 && spot_color.alpha() == 0 {
+            return;
+        }
+        let outline = shadow_item.element_outline();
+
+        let adapter = WindowInner::from_pub(self.window).window_adapter();
+        let (light, light_radius) = shadow::elevation_light(
+            adapter.display_geometry(),
+            adapter.size(),
+            self.window.scale_factor(),
+        );
+
+        let path = outline_to_skia_path(&outline, geom * self.scale_factor);
+        if path.is_empty() {
+            return;
+        }
+
+        let flags = (caster_alpha < 1.)
+            .then_some(skia_safe::utils::shadow_utils::ShadowFlags::TRANSPARENT_OCCLUDER);
+        self.canvas.draw_shadow(
+            &path,
+            skia_safe::Point3::new(0., 0., z),
+            skia_safe::Point3::new(light[0], light[1], light[2]),
+            light_radius,
+            to_skia_color(&ambient_color),
+            to_skia_color(&spot_color),
+            flags,
+        );
     }
 
     fn rotate(&mut self, angle_in_degrees: f32) {
@@ -1296,14 +1525,36 @@ impl GlyphRenderer for SkiaItemRenderer<'_> {
         font_size: PhysicalLength,
         _normalized_coords: &[i16],
         synthesis: &fontique::Synthesis,
+        variations: &[sharedparley::parley::style::FontVariation],
         brush: Self::PlatformBrush,
         y_offset: sharedparley::PhysicalLength,
         _baseline: sharedparley::PhysicalLength,
         glyphs_it: &mut dyn Iterator<Item = sharedparley::parley::layout::Glyph>,
     ) {
-        let Some(type_face) = crate::font_cache::FONT_CACHE
-            .with_borrow_mut(|font_cache| font_cache.font_with_variations(font, synthesis))
-        else {
+        let Some(type_face) = crate::font_cache::FONT_CACHE.with_borrow_mut(|font_cache| {
+            font_cache.font_with_variations(font, synthesis, variations)
+        }) else {
+            // The typeface can't take the run's variation arguments (or failed
+            // to load): rasterize glyph outlines at the exact coordinates the
+            // shaper used rather than silently dropping the requested axes.
+            let variation_settings = sharedparley::merged_variation_settings(synthesis, variations);
+            let glyph_paths: Vec<_> = glyphs_it
+                .map(|g| {
+                    (
+                        g.id,
+                        g.x,
+                        g.y + y_offset.get(),
+                        crate::font_cache::FONT_CACHE.with_borrow_mut(|font_cache| {
+                            font_cache.glyph_path(font, g.id, font_size.get(), &variation_settings)
+                        }),
+                    )
+                })
+                .collect();
+            for (_glyph_id, x, y, path) in glyph_paths {
+                if let Some(path) = path {
+                    self.canvas.draw_path(&path.make_offset((x, y)), &brush);
+                }
+            }
             return;
         };
         let mut font = skia_safe::Font::from_typeface(type_face, font_size.get());
@@ -1317,7 +1568,7 @@ impl GlyphRenderer for SkiaItemRenderer<'_> {
         if let Some(skew_degrees) = synthesis.skew() {
             // Skia skews text left/right relative to the y-axis; a negative skew leans glyphs
             // to the right, matching the forward lean of real italic/oblique faces.
-            font.set_skew_x(-skew_degrees.to_radians().tan());
+            font.set_skew_x(-i_slint_core::graphics::math::tanf(skew_degrees.to_radians()));
         }
 
         let (glyph_ids, glyph_positions): (Vec<_>, Vec<_>) = glyphs_it
@@ -1377,6 +1628,39 @@ pub fn to_skia_rect(rect: &PhysicalRect) -> skia_safe::Rect {
     skia_safe::Rect::from_xywh(rect.origin.x, rect.origin.y, rect.size.width, rect.size.height)
 }
 
+/// The outline's vector path fitted into `target` (physical pixels), for the
+/// [`i_slint_core::graphics::ElementOutline::Shape`] variant; rounded
+/// rectangles keep their [`to_skia_rrect`] fast path instead.
+pub fn outline_to_skia_path(
+    outline: &i_slint_core::graphics::ElementOutline,
+    target: PhysicalRect,
+) -> skia_safe::Path {
+    let mut builder = skia_safe::PathBuilder::new();
+    outline.for_each_path(target, &mut |el| match el {
+        i_slint_core::graphics::OutlinePathEl::MoveTo(p) => {
+            builder.move_to(skia_safe::Point::new(p.x, p.y));
+        }
+        i_slint_core::graphics::OutlinePathEl::LineTo(p) => {
+            builder.line_to(skia_safe::Point::new(p.x, p.y));
+        }
+        i_slint_core::graphics::OutlinePathEl::CurveTo(c0, c1, p) => {
+            builder.cubic_to(
+                skia_safe::Point::new(c0.x, c0.y),
+                skia_safe::Point::new(c1.x, c1.y),
+                skia_safe::Point::new(p.x, p.y),
+            );
+        }
+        i_slint_core::graphics::OutlinePathEl::Close => {
+            builder.close();
+        }
+    });
+    builder.set_fill_type(match outline.fill_rule() {
+        i_slint_core::items::FillRule::Evenodd => skia_safe::PathFillType::EvenOdd,
+        _ => skia_safe::PathFillType::Winding,
+    });
+    builder.detach()
+}
+
 pub fn to_skia_rrect(rect: &PhysicalRect, radius: &PhysicalBorderRadius) -> skia_safe::RRect {
     if let Some(radius) = radius.as_uniform() {
         skia_safe::RRect::new_rect_xy(to_skia_rect(rect), radius, radius)
@@ -1420,4 +1704,494 @@ pub fn to_skia_color(col: &Color) -> skia_safe::Color {
 /// Gamma encoded sRGB as well, see [`to_skia_color`].
 pub fn to_skia_color4f(col: &Color) -> skia_safe::Color4f {
     to_skia_color(col).into()
+}
+
+#[cfg(test)]
+mod drop_shadow_tests {
+    use super::*;
+    use i_slint_core::graphics::{
+        GradientStop, LinearGradientBrush, boxshadow::BoxShadowOptions, shapes,
+    };
+    use i_slint_core::items::ShapeFit;
+
+    #[test]
+    fn nonopaque_shape_shadow_preserves_fill_and_border_outline() {
+        let translucent = Color::from_argb_u8(128, 255, 255, 255);
+        let gradient = Brush::LinearGradient(LinearGradientBrush::new(
+            90.,
+            [
+                GradientStop { color: Color::from_argb_u8(64, 255, 255, 255), position: 0. },
+                GradientStop { color: Color::from_argb_u8(192, 255, 255, 255), position: 1. },
+            ],
+        ));
+        for (background, border) in [
+            (Brush::SolidColor(translucent), Brush::default()),
+            (gradient, Brush::default()),
+            (Brush::default(), Brush::SolidColor(translucent)),
+        ] {
+            let border_only = background.is_transparent();
+            let size = PhysicalSize::new(32., 32.);
+            let options = BoxShadowOptions {
+                source: Some((
+                    background,
+                    BorderRectLayout {
+                        brush_size: size,
+                        outer_radius: Default::default(),
+                        background_rect: PhysicalRect::from_size(size),
+                        background_radius: Default::default(),
+                        border_rect: PhysicalRect::from_size(size)
+                            .inner_rect(euclid::SideOffsets2D::new_all_same(2.)),
+                        border_radius: Default::default(),
+                        border_width: PhysicalLength::new(if border_only { 4. } else { 0. }),
+                        border_color: border,
+                    },
+                )),
+                scale_factor: ScaleFactor::new(1.),
+                width: PhysicalLength::new(32.),
+                height: PhysicalLength::new(32.),
+                color: Color::from_rgb_u8(0, 0, 0),
+                shape: shapes::circle_shape(64),
+                shape_fit: ShapeFit::Fill,
+                ..Default::default()
+            };
+            assert!(options.opaque_source_radius().is_none());
+            let mut surface = skia_safe::surfaces::raster_n32_premul((32, 32)).unwrap();
+            let image =
+                SkiaItemRenderer::render_drop_shadow_image(surface.canvas(), &options).unwrap();
+            let pixels = image.peek_pixels().unwrap();
+            assert_eq!(pixels.get_color((1, 1)).a(), 0, "shadow must not fill outside the circle");
+            let sample = if border_only { (16, 2) } else { (16, 16) };
+            let alpha = pixels.get_color(sample).a();
+            assert!(alpha > 0 && alpha < 255, "shadow must preserve source alpha: {alpha}");
+            if border_only {
+                assert_eq!(pixels.get_color((16, 16)).a(), 0);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod shadow_parity_tests {
+    //! The ported `i_slint_core::graphics::shadow` rasterizer vs. the native
+    //! `SkShadowUtils::DrawShadow` oracle the Skia renderer draws with. Both
+    //! render the Android ambient + spot model; this draws each into a raster
+    //! surface and compares the pixels (the caster is composited on top of
+    //! both, as in a real frame, so umbra dropped under an opaque caster
+    //! doesn't count as a difference).
+    use super::*;
+    use i_slint_core::graphics::ElementOutline;
+    use i_slint_core::graphics::shadow::{self, Affine};
+    use i_slint_core::items::ShapeFit;
+    use i_slint_core::lengths::LogicalBorderRadius;
+
+    const W: i32 = 480;
+    const H: i32 = 360;
+
+    fn snapshot(surface: &mut skia_safe::Surface) -> Vec<u8> {
+        surface
+            .image_snapshot()
+            .peek_pixels()
+            .and_then(|p| p.bytes().map(<[u8]>::to_vec))
+            .unwrap_or_default()
+    }
+
+    fn clear(surface: &mut skia_safe::Surface) {
+        surface.canvas().clear(skia_safe::Color::WHITE);
+    }
+
+    /// The ported rasterizer's draw: tint each mask layer and composite it
+    /// snapped to whole device pixels.
+    fn draw_ported(
+        surface: &mut skia_safe::Surface,
+        outline: &ElementOutline,
+        geom: LogicalRect,
+        ctm: &Affine,
+        z: f32,
+        light: [f32; 3],
+        light_radius: f32,
+        caster_alpha: f32,
+        ambient: i_slint_core::graphics::Color,
+        spot: i_slint_core::graphics::Color,
+    ) {
+        let masks = shadow::elevation_shadow_masks(
+            outline,
+            geom,
+            ctm,
+            z,
+            light,
+            light_radius,
+            caster_alpha < 1.,
+        );
+        let canvas = surface.canvas();
+        for (layer, color) in [(masks.ambient, ambient), (masks.spot, spot)].into_iter() {
+            let Some(layer) = layer else { continue };
+            if color.alpha() == 0 {
+                continue;
+            }
+            let data: Vec<u8> = layer
+                .mask
+                .iter()
+                .flat_map(|&a| {
+                    let alpha = (u16::from(a) * u16::from(color.alpha()) + 127) / 255;
+                    [
+                        (u16::from(color.red()) * alpha + 127) / 255,
+                        (u16::from(color.green()) * alpha + 127) / 255,
+                        (u16::from(color.blue()) * alpha + 127) / 255,
+                        alpha,
+                    ]
+                    .map(|v| v as u8)
+                })
+                .collect();
+            let image_info = crate::image_info(
+                skia_safe::ISize::new(layer.size.width as i32, layer.size.height as i32),
+                skia_safe::ColorType::RGBA8888,
+                skia_safe::AlphaType::Premul,
+            );
+            let Some(image) = skia_safe::images::raster_from_data(
+                &image_info,
+                skia_safe::Data::new_copy(&data),
+                layer.size.width as usize * 4,
+            ) else {
+                continue;
+            };
+            canvas.save();
+            canvas.reset_matrix();
+            canvas.draw_image(
+                image,
+                skia_safe::Point::new(layer.rect.origin.x.round(), layer.rect.origin.y.round()),
+                None,
+            );
+            canvas.restore();
+        }
+    }
+
+    /// The native draw, matching `draw_elevation_shadow`: the path in
+    /// physical local space, `canvas_ctm` mapping physical local to device
+    /// space, z/light/radius in device pixels.
+    fn draw_native(
+        surface: &mut skia_safe::Surface,
+        outline: &ElementOutline,
+        geom_phys: PhysicalRect,
+        canvas_ctm: &skia_safe::Matrix,
+        z: f32,
+        light: [f32; 3],
+        light_radius: f32,
+        caster_alpha: f32,
+        ambient: i_slint_core::graphics::Color,
+        spot: i_slint_core::graphics::Color,
+    ) {
+        let canvas = surface.canvas();
+        canvas.save();
+        canvas.set_matrix(&(*canvas_ctm).into());
+        let path = outline_to_skia_path(outline, geom_phys);
+        let flags = (caster_alpha < 1.)
+            .then_some(skia_safe::utils::shadow_utils::ShadowFlags::TRANSPARENT_OCCLUDER);
+        canvas.draw_shadow(
+            &path,
+            skia_safe::Point3::new(0., 0., z),
+            skia_safe::Point3::new(light[0], light[1], light[2]),
+            light_radius,
+            to_skia_color(&ambient),
+            to_skia_color(&spot),
+            flags,
+        );
+        canvas.restore();
+    }
+
+    /// Composite the caster silhouette over the shadow, as the real frame
+    /// does — the umbra under an opaque caster must not count as a
+    /// difference.
+    fn draw_caster(
+        surface: &mut skia_safe::Surface,
+        outline: &ElementOutline,
+        geom_phys: PhysicalRect,
+        canvas_ctm: &skia_safe::Matrix,
+        alpha: f32,
+    ) {
+        let canvas = surface.canvas();
+        canvas.save();
+        canvas.set_matrix(&(*canvas_ctm).into());
+        let path = outline_to_skia_path(outline, geom_phys);
+        let mut paint = skia_safe::Paint::default();
+        paint.set_anti_alias(true);
+        paint.set_color(skia_safe::Color::from_argb((alpha * 255.) as u8, 255, 255, 255));
+        canvas.draw_path(&path, &paint);
+        canvas.restore();
+    }
+
+    fn to_skia_matrix(a: &Affine) -> skia_safe::Matrix {
+        // SkMatrix order: scaleX, skewX, transX, skewY, scaleY, transY —
+        // the affine's m21/m12 swap places.
+        skia_safe::Matrix::new_all(a.m11, a.m21, a.tx, a.m12, a.m22, a.ty, 0., 0., 1.)
+    }
+
+    /// Per-pixel comparison over premultiplied RGBA buffers.
+    fn compare(name: &str, ported: &[u8], native: &[u8]) {
+        assert_eq!(ported.len(), native.len());
+        let n = ported.len() / 4;
+        let mut sum = 0u64;
+        let mut max = 0u8;
+        let mut big = 0usize;
+        let mut ported_alpha = 0usize;
+        let mut native_alpha = 0usize;
+        for i in 0..n {
+            let d = (0..4)
+                .map(|c| (ported[i * 4 + c] as i32 - native[i * 4 + c] as i32).unsigned_abs() as u8)
+                .max()
+                .unwrap_or(0);
+            sum += d as u64;
+            max = max.max(d);
+            if d > 64 {
+                big += 1;
+            }
+            // The Android model's alphas are low (ambient ≈ 10/255, spot ≈
+            // 48/255), so any darkening past quantization noise counts.
+            if 255 - ported[i * 4].min(ported[i * 4 + 1]).min(ported[i * 4 + 2]) > 8 {
+                ported_alpha += 1;
+            }
+            if 255 - native[i * 4].min(native[i * 4 + 1]).min(native[i * 4 + 2]) > 8 {
+                native_alpha += 1;
+            }
+        }
+        let mean = sum as f64 / n as f64;
+        eprintln!(
+            "{name}: mean={mean:.2} max={max} big(>64)={big} ported_shadow={ported_alpha} native_shadow={native_alpha}"
+        );
+        // Sanity: each pipeline produced a visible shadow at all.
+        assert!(ported_alpha > 50, "{name}: ported shadow empty ({ported_alpha})");
+        assert!(native_alpha > 50, "{name}: native shadow empty ({native_alpha})");
+        // The two rasterizers quantize coverage differently (4×4 supersample
+        // vs. tessellated vertices): individual pixels along the penumbra
+        // ramp disagree, but the average must be tight and large misses rare.
+        assert!(mean < 12., "{name}: mean diff {mean}");
+        assert!((big as f64) < n as f64 * 0.02, "{name}: {big} pixels differ by >64");
+    }
+
+    struct Case {
+        name: &'static str,
+        outline: ElementOutline,
+        /// Item size in logical px.
+        w: f32,
+        h: f32,
+        /// Logical transform (translate/rotate/scale).
+        xf: Affine,
+        sf: f32,
+        /// Elevation in logical px.
+        elevation: f32,
+        caster_alpha: f32,
+    }
+
+    fn run(case: &Case) {
+        let Case { name, ref outline, w, h, xf, sf, elevation, caster_alpha } = *case;
+
+        // Ported ctm: logical→device — elementwise × sf.
+        let ctm =
+            Affine::new(xf.m11 * sf, xf.m12 * sf, xf.m21 * sf, xf.m22 * sf, xf.tx * sf, xf.ty * sf);
+        // Canvas ctm for the native path: physical-local→device — linear part
+        // of the logical transform, translations scaled.
+        let canvas_ctm = Affine::new(xf.m11, xf.m12, xf.m21, xf.m22, xf.tx * sf, xf.ty * sf);
+        let canvas_matrix = to_skia_matrix(&canvas_ctm);
+
+        let z = elevation * sf;
+        let (light, light_radius) = shadow::elevation_light(
+            None,
+            i_slint_core::api::PhysicalSize::new((W as f32 * sf) as u32, (H as f32 * sf) as u32),
+            sf,
+        );
+        let ambient = shadow::effective_ambient_color(Color::from_rgb_u8(0, 0, 0), caster_alpha);
+        let spot = shadow::effective_spot_color(Color::from_rgb_u8(0, 0, 0), caster_alpha);
+        let geom = euclid::rect(0., 0., w, h);
+        let geom_phys =
+            PhysicalRect::new(PhysicalPoint::new(0., 0.), PhysicalSize::new(w * sf, h * sf));
+
+        let mut s_ported = skia_safe::surfaces::raster_n32_premul((W, H)).unwrap();
+        clear(&mut s_ported);
+        draw_ported(
+            &mut s_ported,
+            &outline,
+            geom,
+            &ctm,
+            z,
+            light,
+            light_radius,
+            caster_alpha,
+            ambient,
+            spot,
+        );
+        draw_caster(&mut s_ported, &outline, geom_phys, &canvas_matrix, caster_alpha);
+        let p = snapshot(&mut s_ported);
+
+        let mut s_native = skia_safe::surfaces::raster_n32_premul((W, H)).unwrap();
+        clear(&mut s_native);
+        draw_native(
+            &mut s_native,
+            &outline,
+            geom_phys,
+            &canvas_matrix,
+            z,
+            light,
+            light_radius,
+            caster_alpha,
+            ambient,
+            spot,
+        );
+        draw_caster(&mut s_native, &outline, geom_phys, &canvas_matrix, caster_alpha);
+        let n = snapshot(&mut s_native);
+
+        compare(name, &p, &n);
+    }
+
+    fn rect_outline() -> ElementOutline {
+        ElementOutline::Rectangle(LogicalBorderRadius::default())
+    }
+
+    fn rounded_outline(r: f32) -> ElementOutline {
+        ElementOutline::Rectangle(LogicalBorderRadius::new_uniform(r))
+    }
+
+    fn shape_outline(s: i_slint_core::graphics::Shape) -> ElementOutline {
+        ElementOutline::Shape { shape: s, fit: ShapeFit::Fill }
+    }
+
+    #[test]
+    fn elevation_shadow_port_matches_native_skia() {
+        use i_slint_core::graphics::shapes;
+
+        let star =
+            shape_outline(shapes::star_shape(4, 0.45, Default::default(), Default::default()));
+        let circle = shape_outline(shapes::circle_shape(64));
+
+        let cases = [
+            // Convex casters, several elevations.
+            Case {
+                name: "rect z4 d1",
+                outline: rect_outline(),
+                w: 96.,
+                h: 64.,
+                xf: Affine::new(1., 0., 0., 1., 80., 90.),
+                sf: 1.,
+                elevation: 4.,
+                caster_alpha: 1.,
+            },
+            Case {
+                name: "rect z16 d1",
+                outline: rect_outline(),
+                w: 96.,
+                h: 64.,
+                xf: Affine::new(1., 0., 0., 1., 80., 90.),
+                sf: 1.,
+                elevation: 16.,
+                caster_alpha: 1.,
+            },
+            Case {
+                name: "rrect z24 d1",
+                outline: rounded_outline(14.),
+                w: 120.,
+                h: 80.,
+                xf: Affine::new(1., 0., 0., 1., 200., 140.),
+                sf: 1.,
+                elevation: 24.,
+                caster_alpha: 1.,
+            },
+            // Concave caster.
+            Case {
+                name: "star z8 d1",
+                outline: star.clone(),
+                w: 110.,
+                h: 110.,
+                xf: Affine::new(1., 0., 0., 1., 300., 60.),
+                sf: 1.,
+                elevation: 8.,
+                caster_alpha: 1.,
+            },
+            Case {
+                name: "star z8 d1 translucent",
+                outline: star.clone(),
+                w: 110.,
+                h: 110.,
+                xf: Affine::new(1., 0., 0., 1., 300., 200.),
+                sf: 1.,
+                elevation: 8.,
+                caster_alpha: 0.6,
+            },
+            // Convex shape + translucent.
+            Case {
+                name: "circle z12 d1 translucent",
+                outline: circle.clone(),
+                w: 90.,
+                h: 90.,
+                xf: Affine::new(1., 0., 0., 1., 140., 220.),
+                sf: 1.,
+                elevation: 12.,
+                caster_alpha: 0.6,
+            },
+            // Transform: rotate + non-uniform scale.
+            Case {
+                name: "rect z8 rotated",
+                outline: rect_outline(),
+                w: 96.,
+                h: 64.,
+                xf: Affine::new(0.985, 0.174, -0.191, 1.078, 60., 60.),
+                sf: 1.,
+                elevation: 8.,
+                caster_alpha: 1.,
+            },
+            Case {
+                name: "star z12 rotated",
+                outline: star.clone(),
+                w: 100.,
+                h: 100.,
+                xf: Affine::new(0.899, 0.416, -0.416, 0.899, 250., 180.),
+                sf: 1.,
+                elevation: 12.,
+                caster_alpha: 1.,
+            },
+            // Density 2.
+            Case {
+                name: "rect z8 d2",
+                outline: rect_outline(),
+                w: 96.,
+                h: 64.,
+                xf: Affine::new(1., 0., 0., 1., 40., 40.),
+                sf: 2.,
+                elevation: 8.,
+                caster_alpha: 1.,
+            },
+            Case {
+                name: "star z16 d2 translucent",
+                outline: star.clone(),
+                w: 90.,
+                h: 90.,
+                xf: Affine::new(1., 0., 0., 1., 90., 150.),
+                sf: 2.,
+                elevation: 16.,
+                caster_alpha: 0.6,
+            },
+            Case {
+                name: "circle z6 d2",
+                outline: circle.clone(),
+                w: 70.,
+                h: 70.,
+                xf: Affine::new(1., 0., 0., 1., 160., 40.),
+                sf: 2.,
+                elevation: 6.,
+                caster_alpha: 1.,
+            },
+            // Fractional origin.
+            Case {
+                name: "rect z8 frac",
+                outline: rect_outline(),
+                w: 96.,
+                h: 64.,
+                xf: Affine::new(1., 0., 0., 1., 63.7, 88.4),
+                sf: 1.,
+                elevation: 8.,
+                caster_alpha: 1.,
+            },
+        ];
+
+        for case in &cases {
+            run(case);
+        }
+    }
 }

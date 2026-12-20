@@ -14,7 +14,11 @@ import {
     OutlineButton,
     TextButton,
     FloatingActionButton,
-    FABStyle,
+    ExtendedFloatingActionButton,
+    FabSize,
+    ExtendedFabSize,
+    FloatingActionButtonMenu,
+    FabMenuSize,
     IconButton,
     Vertical,
     Horizontal,
@@ -23,17 +27,56 @@ import {
     TonalIconButton,
     OutlineIconButton,
     SegmentedButton,
+    ConnectedButtonGroup,
+    VerticalConnectedButtonGroup,
+    ButtonGroup,
+    ButtonGroupSelection,
+    FilledSplitButton,
+    TonalSplitButton,
+    ElevatedSplitButton,
+    OutlineSplitButton,
     ScrollView,
     NavigationBar,
     CircularProgressIndicator,
     LinearProgressIndicator,
+    LoadingIndicator,
+    ContainedLoadingIndicator,
+    PullToRefreshBox,
+    PullToRefreshIndicatorKind,
+    SwipeToDismissBox,
     SnackBar,
+    Surface,
+    SnackBarDuration,
+    SnackBarHost,
+    SnackBarVisuals,
     ModalBottomSheet,
+    BottomSheet,
+    BottomSheetScaffold,
+    BottomSheetDragHandle,
+    VerticalDragHandle,
+    SheetValue,
     MaterialText,
     MaterialStyleMetrics,
+    MaterialButtonSize,
+    MaterialButtonShape,
+    IconButtonWidth,
     HorizontalDivider,
+    VerticalDivider,
+    Badge,
+    BadgedBox,
+    Icon,
+    TooltipBox,
     Dialog,
-    FullscreenDialog
+    BasicAlertDialog,
+    FullscreenDialog,
+    MaterialAnimations,
+    MaterialMotionScheme,
+    MaterialTheme,
+    Icons,
+    Slider,
+    Switch,
+    Scaffold,
+    TopAppBar
 } from "@material";
 
 import { Group } from "../components/group.slint";
@@ -43,6 +86,18 @@ import { MainWindowAdapter } from "../main_window_adapter.slint";
 import { FilledIcons, OutlinedIcons } from "../icons.slint";
 
 export component ActionsView {
+    property <[MaterialButtonSize]> button_sizes: [
+        MaterialButtonSize.extra_small,
+        MaterialButtonSize.small,
+        MaterialButtonSize.medium,
+        MaterialButtonSize.large,
+        MaterialButtonSize.extra_large,
+    ];
+    property <[MaterialButtonShape]> button_shapes: [MaterialButtonShape.round, MaterialButtonShape.square];
+    property <[string]> shape_labels: ["round", "square"];
+    property <[IconButtonWidth]> icon_widths: [IconButtonWidth.narrow, IconButtonWidth.uniform, IconButtonWidth.wide];
+    property <[string]> width_labels: ["narrow", "uniform", "wide"];
+
     layout := VerticalLayout {
         alignment: start;
         spacing: MaterialStyleMetrics.spacing_8;
@@ -54,110 +109,219 @@ export component ActionsView {
             ComponentCard {
                 title: "Common buttons";
 
-                HorizontalLayout {
-                    alignment: center;
+                VerticalLayout {
+                    spacing: MaterialStyleMetrics.spacing_4;
 
-                    Grid {
-                        spacing-horizontal: MaterialStyleMetrics.spacing_4;
+                    // Rows: shape x size; columns: the five styles.
+                    for shape[shape_i] in root.button_shapes: HorizontalLayout {
+                        alignment: center;
+                        spacing: MaterialStyleMetrics.spacing_8;
 
-                        ElevatedButton {
-                            text: "Elevated";
-                            row: 0;
-                            col: 0;
+                        MaterialText {
+                            text: shape_labels[shape_i];
+                            width: 48px;
+                            vertical_alignment: center;
                         }
 
-                        ElevatedButton {
-                            icon: FilledIcons.add;
-                            text: "Icon";
-                            row: 0;
-                            col: 1;
+                        for size[size_i] in root.button_sizes: Grid {
+                            spacing-horizontal: MaterialStyleMetrics.spacing_4;
+
+                            FilledButton {
+                                text: "Filled";
+                                size: size;
+                                button_shape: shape;
+                                row: 0;
+                                col: size_i;
+                            }
+
+                            TonalButton {
+                                text: "Tonal";
+                                size: size;
+                                button_shape: shape;
+                                row: 0;
+                                col: size_i + 1;
+                            }
+
+                            ElevatedButton {
+                                text: "Elevated";
+                                size: size;
+                                button_shape: shape;
+                                row: 0;
+                                col: size_i + 2;
+                            }
+
+                            OutlineButton {
+                                text: "Outlined";
+                                size: size;
+                                button_shape: shape;
+                                row: 0;
+                                col: size_i + 3;
+                            }
+
+                            TextButton {
+                                text: "Text";
+                                size: size;
+                                button_shape: shape;
+                                row: 0;
+                                col: size_i + 4;
+                            }
+                        }
+                    }
+
+                    // With a leading icon.
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: MaterialStyleMetrics.spacing_8;
+
+                        MaterialText {
+                            text: "icon";
+                            width: 48px;
+                            vertical_alignment: center;
                         }
 
-                        ElevatedButton {
-                            text: "Elevated";
-                            enabled: false;
-                            row: 0;
-                            col: 2;
+                        for size[size_i] in root.button_sizes: Grid {
+                            FilledButton {
+                                icon: FilledIcons.add;
+                                text: "Filled";
+                                size: size;
+                                row: 0;
+                                col: size_i;
+                            }
+
+                            TonalButton {
+                                icon: FilledIcons.add;
+                                text: "Tonal";
+                                size: size;
+                                row: 0;
+                                col: size_i + 1;
+                            }
+
+                            ElevatedButton {
+                                icon: FilledIcons.add;
+                                text: "Elevated";
+                                size: size;
+                                row: 0;
+                                col: size_i + 2;
+                            }
+
+                            OutlineButton {
+                                icon: FilledIcons.add;
+                                text: "Outlined";
+                                size: size;
+                                row: 0;
+                                col: size_i + 3;
+                            }
+
+                            TextButton {
+                                icon: FilledIcons.add;
+                                text: "Text";
+                                size: size;
+                                row: 0;
+                                col: size_i + 4;
+                            }
+                        }
+                    }
+
+                    // Toggle buttons (the four styles that support selection).
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: MaterialStyleMetrics.spacing_8;
+
+                        MaterialText {
+                            text: "toggle";
+                            width: 48px;
+                            vertical_alignment: center;
                         }
 
-                        FilledButton {
-                            text: "Filled";
-                            row: 1;
-                            col: 0;
+                        for size[size_i] in root.button_sizes: Grid {
+                            FilledButton {
+                                text: "Filled";
+                                size: size;
+                                checkable: true;
+                                checked: Math.mod(size_i, 2) == 1;
+                                row: 0;
+                                col: size_i;
+                            }
+
+                            TonalButton {
+                                text: "Tonal";
+                                size: size;
+                                checkable: true;
+                                checked: Math.mod(size_i, 2) == 0;
+                                row: 0;
+                                col: size_i + 1;
+                            }
+
+                            ElevatedButton {
+                                text: "Elevated";
+                                size: size;
+                                checkable: true;
+                                row: 0;
+                                col: size_i + 2;
+                            }
+
+                            OutlineButton {
+                                text: "Outlined";
+                                size: size;
+                                checkable: true;
+                                checked: Math.mod(size_i, 2) == 1;
+                                row: 0;
+                                col: size_i + 3;
+                            }
+                        }
+                    }
+
+                    // Disabled.
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: MaterialStyleMetrics.spacing_8;
+
+                        MaterialText {
+                            text: "off";
+                            width: 48px;
+                            vertical_alignment: center;
                         }
 
-                        FilledButton {
-                            icon: FilledIcons.add;
-                            text: "Icon";
-                            row: 1;
-                            col: 1;
-                        }
+                        for size[size_i] in root.button_sizes: Grid {
+                            FilledButton {
+                                text: "Filled";
+                                size: size;
+                                enabled: false;
+                                row: 0;
+                                col: size_i;
+                            }
 
-                        FilledButton {
-                            text: "Filled";
-                            enabled: false;
-                            row: 1;
-                            col: 2;
-                        }
+                            TonalButton {
+                                text: "Tonal";
+                                size: size;
+                                enabled: false;
+                                row: 0;
+                                col: size_i + 1;
+                            }
 
-                        TonalButton {
-                            text: "Filled tonal";
-                            row: 2;
-                            col: 0;
-                        }
+                            ElevatedButton {
+                                text: "Elevated";
+                                size: size;
+                                enabled: false;
+                                row: 0;
+                                col: size_i + 2;
+                            }
 
-                        TonalButton {
-                            icon: FilledIcons.add;
-                            text: "Icon";
-                            row: 2;
-                            col: 1;
-                        }
+                            OutlineButton {
+                                text: "Outlined";
+                                size: size;
+                                enabled: false;
+                                row: 0;
+                                col: size_i + 3;
+                            }
 
-                        TonalButton {
-                            text: "Filled tonal";
-                            enabled: false;
-                            row: 2;
-                            col: 2;
-                        }
-
-                        OutlineButton {
-                            text: "Outlined";
-                            row: 3;
-                            col: 0;
-                        }
-
-                        OutlineButton {
-                            icon: FilledIcons.add;
-                            text: "Icon";
-                            row: 3;
-                            col: 1;
-                        }
-
-                        OutlineButton {
-                            text: "Outlined";
-                            enabled: false;
-                            row: 3;
-                            col: 2;
-                        }
-
-                        TextButton {
-                            text: "Text";
-                            row: 4;
-                            col: 0;
-                        }
-
-                        TextButton {
-                            icon: FilledIcons.add;
-                            text: "Icon";
-                            row: 4;
-                            col: 1;
-                        }
-
-                        TextButton {
-                            text: "Text";
-                            enabled: false;
-                            row: 4;
-                            col: 2;
+                            TextButton {
+                                text: "Text";
+                                size: size;
+                                enabled: false;
+                                row: 0;
+                                col: size_i + 4;
+                            }
                         }
                     }
                 }
@@ -175,7 +339,8 @@ export component ActionsView {
 
                         FloatingActionButton {
                             icon: FilledIcons.add;
-                            tooltip: "Small";
+                            size: FabSize.small;
+                            tooltip: "Small (deprecated)";
                         }
                     }
 
@@ -184,7 +349,43 @@ export component ActionsView {
 
                         FloatingActionButton {
                             icon: FilledIcons.add;
-                            style: FABStyle.standard;
+                            tooltip: "FAB";
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+
+                        FloatingActionButton {
+                            icon: FilledIcons.add;
+                            size: FabSize.medium;
+                            tooltip: "Medium";
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+
+                        FloatingActionButton {
+                            icon: FilledIcons.add;
+                            size: FabSize.large;
+                            tooltip: "Large";
+                        }
+                    }
+                }
+            }
+
+            ComponentCard {
+                title: "Extended Floating Action Buttons";
+
+                Horizontal {
+                    alignment: center;
+
+                    VerticalLayout {
+                        alignment: center;
+
+                        ExtendedFloatingActionButton {
+                            icon: FilledIcons.add;
                             text: "Create";
                             tooltip: "Extended";
                         }
@@ -193,20 +394,61 @@ export component ActionsView {
                     VerticalLayout {
                         alignment: center;
 
-                        FloatingActionButton {
+                        ExtendedFloatingActionButton {
                             icon: FilledIcons.add;
-                            style: FABStyle.standard;
-                            tooltip: "Standard";
+                            text: "Create";
+                            size: ExtendedFabSize.small;
+                            tooltip: "Extended small";
                         }
                     }
 
                     VerticalLayout {
                         alignment: center;
 
-                        FloatingActionButton {
+                        ExtendedFloatingActionButton {
                             icon: FilledIcons.add;
-                            style: FABStyle.large;
-                            tooltip: "Large";
+                            text: "Create";
+                            size: ExtendedFabSize.medium;
+                            tooltip: "Extended medium";
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+
+                        ExtendedFloatingActionButton {
+                            icon: FilledIcons.add;
+                            text: "Create";
+                            size: ExtendedFabSize.large;
+                            tooltip: "Extended large";
+                        }
+                    }
+                }
+            }
+
+            ComponentCard {
+                title: "FAB menu";
+
+                Horizontal {
+                    alignment: center;
+                    spacing: MaterialStyleMetrics.spacing_16;
+
+                    for size[index] in [FabMenuSize.baseline, FabMenuSize.medium, FabMenuSize.large]: Rectangle {
+                        width: 200px;
+                        height: 260px;
+
+                        FloatingActionButtonMenu {
+                            x: parent.width - self.width - 8px;
+                            y: parent.height - self.height - 8px;
+                            button-size: size;
+                            button-icon: FilledIcons.add;
+                            button-checked-icon: FilledIcons.close;
+                            button-tooltip: "Menu";
+                            items: [
+                                { icon: FilledIcons.check, text: "Compose", enabled: true },
+                                { icon: FilledIcons.check, text: "Send", enabled: true },
+                                { icon: FilledIcons.check, text: "Archive", enabled: true },
+                            ];
                         }
                     }
                 }
@@ -215,33 +457,101 @@ export component ActionsView {
             ComponentCard {
                 title: "Icon buttons";
 
-                Vertical {
+                VerticalLayout {
+                    spacing: MaterialStyleMetrics.spacing_4;
+
+                    // Rows: width option x size; columns: the four styles.
+                    for width[w_i] in root.icon_widths: HorizontalLayout {
+                        alignment: center;
+                        spacing: MaterialStyleMetrics.spacing_8;
+
+                        MaterialText {
+                            text: width_labels[w_i];
+                            width: 48px;
+                            vertical_alignment: center;
+                        }
+
+                        for size[size_i] in root.button_sizes: Grid {
+                            spacing-horizontal: MaterialStyleMetrics.spacing_4;
+
+                            IconButton {
+                                icon: OutlinedIcons.settings;
+                                tooltip: "standard";
+                                size: size;
+                                width_option: width;
+                                row: 0;
+                                col: size_i;
+                            }
+
+                            FilledIconButton {
+                                icon: OutlinedIcons.settings;
+                                size: size;
+                                width_option: width;
+                                row: 0;
+                                col: size_i + 1;
+                            }
+
+                            TonalIconButton {
+                                icon: OutlinedIcons.settings;
+                                size: size;
+                                width_option: width;
+                                row: 0;
+                                col: size_i + 2;
+                            }
+
+                            OutlineIconButton {
+                                icon: OutlinedIcons.settings;
+                                size: size;
+                                width_option: width;
+                                row: 0;
+                                col: size_i + 3;
+                            }
+                        }
+                    }
+
+                    // Square and toggles (uniform width).
                     HorizontalLayout {
                         alignment: center;
                         spacing: MaterialStyleMetrics.spacing_8;
 
-                        default_ib := IconButton {
-                            checkable: true;
-                            icon: OutlinedIcons.settings;
-                            checked_icon: FilledIcons.settings;
+                        MaterialText {
+                            text: "square";
+                            width: 48px;
+                            vertical_alignment: center;
                         }
 
-                        filled_ib := FilledIconButton {
-                            icon: OutlinedIcons.settings;
-                            checkable: true;
-                            checked_icon: FilledIcons.settings;
-                        }
+                        for size[size_i] in root.button_sizes: Grid {
+                            IconButton {
+                                icon: OutlinedIcons.settings;
+                                size: size;
+                                button_shape: MaterialButtonShape.square;
+                                row: 0;
+                                col: size_i;
+                            }
 
-                        tonal_ib := TonalIconButton {
-                            checkable: true;
-                            icon: OutlinedIcons.settings;
-                            checked_icon: FilledIcons.settings;
-                        }
+                            FilledIconButton {
+                                icon: OutlinedIcons.settings;
+                                size: size;
+                                button_shape: MaterialButtonShape.square;
+                                row: 0;
+                                col: size_i + 1;
+                            }
 
-                        outline_ib := OutlineIconButton {
-                            checkable: true;
-                            icon: OutlinedIcons.settings;
-                            checked_icon: FilledIcons.settings;
+                            TonalIconButton {
+                                icon: OutlinedIcons.settings;
+                                size: size;
+                                button_shape: MaterialButtonShape.square;
+                                row: 0;
+                                col: size_i + 2;
+                            }
+
+                            OutlineIconButton {
+                                icon: OutlinedIcons.settings;
+                                size: size;
+                                button_shape: MaterialButtonShape.square;
+                                row: 0;
+                                col: size_i + 3;
+                            }
                         }
                     }
 
@@ -249,59 +559,123 @@ export component ActionsView {
                         alignment: center;
                         spacing: MaterialStyleMetrics.spacing_8;
 
-                        IconButton {
-                            icon: OutlinedIcons.settings;
-                            checked_icon: FilledIcons.settings;
-                            checked: default_ib.checked;
-                            enabled: false;
+                        MaterialText {
+                            text: "toggle";
+                            width: 48px;
+                            vertical_alignment: center;
                         }
 
+                        for size[size_i] in root.button_sizes: Grid {
+                            IconButton {
+                                icon: OutlinedIcons.settings;
+                                checked_icon: FilledIcons.settings;
+                                checkable: true;
+                                checked: Math.mod(size_i, 2) == 1;
+                                size: size;
+                                row: 0;
+                                col: size_i;
+                            }
 
-                        FilledIconButton {
-                            icon: OutlinedIcons.settings;
-                            checked_icon: FilledIcons.settings;
-                            checked: filled_ib.checked;
-                            enabled: false;
+                            FilledIconButton {
+                                icon: OutlinedIcons.settings;
+                                checked_icon: FilledIcons.settings;
+                                checkable: true;
+                                checked: Math.mod(size_i, 2) == 0;
+                                size: size;
+                                row: 0;
+                                col: size_i + 1;
+                            }
+
+                            TonalIconButton {
+                                icon: OutlinedIcons.settings;
+                                checked_icon: FilledIcons.settings;
+                                checkable: true;
+                                checked: Math.mod(size_i, 2) == 1;
+                                size: size;
+                                row: 0;
+                                col: size_i + 2;
+                            }
+
+                            OutlineIconButton {
+                                icon: OutlinedIcons.settings;
+                                checked_icon: FilledIcons.settings;
+                                checkable: true;
+                                checked: Math.mod(size_i, 2) == 0;
+                                size: size;
+                                row: 0;
+                                col: size_i + 3;
+                            }
+                        }
+                    }
+
+                    // Disabled.
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: MaterialStyleMetrics.spacing_8;
+
+                        MaterialText {
+                            text: "off";
+                            width: 48px;
+                            vertical_alignment: center;
                         }
 
-                        TonalIconButton {
-                            icon: OutlinedIcons.settings;
-                            checked_icon: FilledIcons.settings;
-                            checked: tonal_ib.checked;
-                            enabled: false;
-                        }
+                        for size[size_i] in root.button_sizes: Grid {
+                            IconButton {
+                                icon: OutlinedIcons.settings;
+                                size: size;
+                                enabled: false;
+                                row: 0;
+                                col: size_i;
+                            }
 
-                        OutlineIconButton {
-                            icon: OutlinedIcons.settings;
-                            checked_icon: FilledIcons.settings;
-                            checked: outline_ib.checked;
-                            enabled: false;
+                            FilledIconButton {
+                                icon: OutlinedIcons.settings;
+                                size: size;
+                                enabled: false;
+                                row: 0;
+                                col: size_i + 1;
+                            }
+
+                            TonalIconButton {
+                                icon: OutlinedIcons.settings;
+                                size: size;
+                                enabled: false;
+                                row: 0;
+                                col: size_i + 2;
+                            }
+
+                            OutlineIconButton {
+                                icon: OutlinedIcons.settings;
+                                size: size;
+                                enabled: false;
+                                row: 0;
+                                col: size_i + 3;
+                            }
                         }
                     }
                 }
             }
 
             ComponentCard {
-                title: "Segmented buttons";
+                title: "Connected button groups";
 
-                Vertical {
-                    HorizontalLayout {
-                        alignment: center;
+                Horizontal {
+                    spacing: MaterialStyleMetrics.spacing_16;
+                    alignment: center;
 
-                        SegmentedButton {
+                    Vertical {
+                        ConnectedButtonGroup {
+                            selected_index: 0;
+
                             items: [
                                 {  icon: OutlinedIcons.today, text: "Day" },
                                 {  icon: OutlinedIcons.view_week, text: "Week" },
                                 {  icon: OutlinedIcons.calendar_month, text: "Month" },
                             ];
                         }
-                    }
 
-                    HorizontalLayout {
-                        alignment: center;
-
-                        SegmentedButton {
-                            current_index: 4;
+                        ConnectedButtonGroup {
+                            selected_index: 4;
 
                             items: [
                                 { text: "XS" },
@@ -310,6 +684,145 @@ export component ActionsView {
                                 { text: "L" },
                                 { text: "XL" },
                             ];
+                        }
+
+                        ConnectedButtonGroup {
+                            multi_select: true;
+
+                            items: [
+                                { text: "10%" },
+                                { text: "30%", checked: true },
+                                { text: "50%" },
+                            ];
+                        }
+                    }
+
+                    VerticalConnectedButtonGroup {
+                        selected_index: 1;
+
+                        items: [
+                            { text: "Songs" },
+                            { text: "Album" },
+                            { text: "Podcast" },
+                        ];
+                    }
+                }
+            }
+
+            ComponentCard {
+                title: "Split buttons";
+
+                Vertical {
+                    // Rows: styles x the five sizes; the trailing menu button
+                    // toggles a popup menu.
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: MaterialStyleMetrics.spacing_8;
+
+                        FilledSplitButton {
+                            text: "Filled";
+                            size: MaterialButtonSize.medium;
+                        }
+
+                        TonalSplitButton {
+                            text: "Tonal";
+                            size: MaterialButtonSize.medium;
+                        }
+
+                        ElevatedSplitButton {
+                            text: "Elevated";
+                            size: MaterialButtonSize.medium;
+                        }
+
+                        OutlineSplitButton {
+                            text: "Outlined";
+                            size: MaterialButtonSize.medium;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: MaterialStyleMetrics.spacing_8;
+
+                        for size[size_i] in root.button_sizes: FilledSplitButton {
+                            text: "Label";
+                            icon: FilledIcons.edit;
+                            size: size;
+                            menu_items: [
+                                { text: "Undo" },
+                                { text: "Redo" },
+                            ];
+                        }
+                    }
+                }
+            }
+
+            ComponentCard {
+                title: "Button groups";
+
+                Vertical {
+                    HorizontalLayout {
+                        alignment: center;
+
+                        ButtonGroup {
+                            items: [
+                                { icon: OutlinedIcons.today, text: "Day" },
+                                { icon: OutlinedIcons.view_week, text: "Week" },
+                                { icon: OutlinedIcons.calendar_month, text: "Month" },
+                            ];
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: center;
+
+                        ButtonGroup {
+                            selection: ButtonGroupSelection.multiple;
+                            items: [
+                                { text: "XS" },
+                                { text: "S" },
+                                { text: "M" },
+                                { text: "L" },
+                                { text: "XL" },
+                            ];
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: center;
+
+                        Rectangle {
+                            width: 300px;
+                            height: 48px;
+
+                            ButtonGroup {
+                                width: 300px;
+                                items: [
+                                    { text: "Alpha", weight: 1 },
+                                    { text: "Bravo", weight: 2 },
+                                    { text: "Charlie", weight: 1 },
+                                ];
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: center;
+
+                        Rectangle {
+                            width: 260px;
+                            height: 48px;
+
+                            ButtonGroup {
+                                width: 260px;
+                                items: [
+                                    { text: "First" },
+                                    { text: "Second" },
+                                    { text: "Third" },
+                                    { text: "Fourth" },
+                                    { text: "Fifth" },
+                                ];
+                            }
                         }
                     }
                 }
@@ -321,6 +834,38 @@ export component ActionsView {
 
             ComponentCard {
                 title: "Badges";
+
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: MaterialStyleMetrics.spacing_8;
+                    padding-bottom: MaterialStyleMetrics.spacing_8;
+
+                    Badge {
+                        text: "3";
+                    }
+
+                    Badge {
+                        text: "999+";
+                    }
+
+                    BadgedBox {
+                        badge_text: "12";
+
+                        Icon {
+                            width: 24px;
+                            height: 24px;
+                            source: FilledIcons.mail;
+                        }
+                    }
+
+                    BadgedBox {
+                        Icon {
+                            width: 24px;
+                            height: 24px;
+                            source: FilledIcons.chat_bubble;
+                        }
+                    }
+                }
 
                 NavigationBar {
                     items: [
@@ -353,6 +898,46 @@ export component ActionsView {
             }
 
             ComponentCard {
+                title: "Tooltips";
+
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: MaterialStyleMetrics.spacing_8;
+                    padding-bottom: MaterialStyleMetrics.spacing_8;
+
+                    TooltipBox {
+                        tooltip: "Save document";
+
+                        TextButton {
+                            text: "Hover me";
+                        }
+                    }
+
+                    TooltipBox {
+                        tooltip: "Pinned";
+                        show_tooltip: true;
+
+                        TextButton {
+                            text: "Plain";
+                        }
+                    }
+
+                    TooltipBox {
+                        rich_tooltip: true;
+                        rich_title: "Permissions";
+                        rich_text: "Rich tooltips inform users.";
+                        rich_action: "MANAGE";
+                        show_tooltip: true;
+                        has_action: true;
+
+                        TextButton {
+                            text: "Rich";
+                        }
+                    }
+                }
+            }
+
+            ComponentCard {
                 title: "Progress indicators";
 
                 Horizontal {
@@ -381,6 +966,125 @@ export component ActionsView {
                             progress: 0.5;
                         }
                     }
+
+                    VerticalLayout {
+                        alignment: center;
+
+                        LoadingIndicator {
+                            indeterminate: pi.indeterminate;
+                            progress: 0.5;
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+
+                        ContainedLoadingIndicator {
+                            indeterminate: pi.indeterminate;
+                            progress: 0.5;
+                        }
+                    }
+                }
+            }
+
+            ComponentCard {
+                title: "Pull to refresh";
+
+                Horizontal {
+                    alignment: center;
+
+                    PullToRefreshBox {
+                        width: 260px;
+                        height: 140px;
+                        is-refreshing: refresh_timer.running;
+                        indicator-kind: PullToRefreshIndicatorKind.loading-indicator;
+
+                        on-refresh => {
+                            refresh_timer.running = true;
+                        }
+
+                        Rectangle {
+                            background: MaterialPalette.surface_container_high;
+                            border-radius: 8px;
+
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 8px;
+
+                                MaterialText {
+                                    text: "Pull down to refresh";
+                                    style: MaterialTypography.body_medium;
+                                }
+
+                                for i in 3 : Rectangle {
+                                    height: 16px;
+                                    background: MaterialPalette.surface_container_highest;
+                                    border-radius: 4px;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                refresh_timer := Timer {
+                    interval: 1500ms;
+                    triggered => {
+                        self.running = false;
+                    }
+                }
+            }
+
+            ComponentCard {
+                title: "Swipe to dismiss";
+
+                Horizontal {
+                    alignment: center;
+
+                    sd_demo := Rectangle {
+                        property <bool> dismissed;
+
+                        width: 300px;
+                        height: 56px;
+                        background: self.dismissed ? MaterialPalette.surface_container_high :
+                            MaterialPalette.error_container;
+                        border-radius: 8px;
+
+                        MaterialText {
+                            x: 16px;
+                            vertical-alignment: center;
+                            text: sd_demo.dismissed ? "Dismissed" : "Delete";
+                            color: sd_demo.dismissed ? MaterialPalette.on_surface :
+                                MaterialPalette.on_error_container;
+                        }
+
+                        if !sd_demo.dismissed : SwipeToDismissBox {
+                            width: parent.width;
+                            height: parent.height;
+
+                            on-dismiss(direction) => {
+                                sd_demo.dismissed = true;
+                            }
+
+                            Rectangle {
+                                background: MaterialPalette.surface_container_highest;
+                                border-radius: 8px;
+
+                                MaterialText {
+                                    text: "Swipe to dismiss";
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                TextButton {
+                    text: "Reset";
+                    enabled: sd_demo.dismissed;
+                    clicked => {
+                        sd_demo.dismissed = false;
+                    }
                 }
             }
 
@@ -394,7 +1098,12 @@ export component ActionsView {
                         text: "Show snackbar";
 
                         clicked => {
-                            snackbar.show();
+                            snackbar_queue.push({
+                                message: "This is a snackbar",
+                                action-label: "Action",
+                                with-dismiss-action: false,
+                                duration: SnackBarDuration.short,
+                            });
                         }
                     }
                 }
@@ -411,6 +1120,101 @@ export component ActionsView {
 
                         clicked => {
                             modal_bottom_sheet.show();
+                        }
+                    }
+                }
+            }
+
+            ComponentCard {
+                title: "Bottom sheets";
+
+                VerticalLayout {
+                    spacing: MaterialStyleMetrics.spacing_8;
+
+                    // A cut-down scaffold: the sheet docks to the box's bottom
+                    // edge and drags over the body — grab the handle.
+                    Rectangle {
+                        width: 300px;
+                        height: 180px;
+                        border-radius: 12px;
+                        clip: true;
+                        background: MaterialPalette.surface;
+
+                        VerticalLayout {
+                            padding: 12px;
+
+                            MaterialText {
+                                text: "BottomSheetScaffold body";
+                                style: MaterialTypography.label-large;
+                            }
+                        }
+
+                        BottomSheetScaffold {
+                            width: 100%;
+                            height: 100%;
+                            sheet-peek-height: 56px;
+
+                            MaterialText {
+                                text: "Sheet content";
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    // The standard sheet anchors to its container's bottom
+                    // edge; `partially-expanded` keeps the body visible.
+                    Rectangle {
+                        width: 300px;
+                        height: 160px;
+                        border-radius: 12px;
+                        clip: true;
+                        background: MaterialPalette.surface;
+
+                        BottomSheet {
+                            width: 100%;
+                            height: 100%;
+                            initial-value: SheetValue.partially-expanded;
+
+                            MaterialText {
+                                text: "Standard sheet";
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                height: 80px;
+                            }
+                        }
+                    }
+
+                    // The sheet's drag-handle pill and the pane-expansion
+                    // `VerticalDragHandle`, standalone.
+                    Horizontal {
+                        alignment: center;
+                        spacing: MaterialStyleMetrics.spacing_16;
+
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: MaterialStyleMetrics.spacing_4;
+
+                            BottomSheetDragHandle {}
+
+                            MaterialText {
+                                text: "Drag handle";
+                                style: MaterialTypography.label-small;
+                                horizontal-alignment: center;
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: MaterialStyleMetrics.spacing_4;
+
+                            VerticalDragHandle {}
+
+                            MaterialText {
+                                text: "Vertical";
+                                style: MaterialTypography.label-small;
+                                horizontal-alignment: center;
+                            }
                         }
                     }
                 }
@@ -488,6 +1292,62 @@ export component ActionsView {
             }
 
             ComponentCard {
+                title: "Surfaces";
+
+                Horizontal {
+                    alignment: center;
+                    spacing: MaterialStyleMetrics.size_16;
+
+                    Surface {
+                        width: 92px;
+                        height: self.width;
+                        tonal_elevation: 2px;
+
+                        Vertical {
+                            alignment: space_between;
+
+                            HorizontalLayout {
+                                alignment: end;
+
+                                IconButton {
+                                    icon: OutlinedIcons.more_vert;
+                                }
+                            }
+
+                            MaterialText {
+                                text: "Tonal";
+                            }
+                        }
+                    }
+
+                    Surface {
+                        width: 92px;
+                        height: self.width;
+                        border_radius: MaterialStyleMetrics.size_16;
+                        border_width: 1px;
+                        border_color: MaterialPalette.outline;
+                        clickable: true;
+
+                        Vertical {
+                            alignment: space_between;
+
+                            HorizontalLayout {
+                                alignment: end;
+
+                                IconButton {
+                                    icon: OutlinedIcons.more_vert;
+                                }
+                            }
+
+                            MaterialText {
+                                text: "Outlined";
+                            }
+                        }
+                    }
+                }
+            }
+
+            ComponentCard {
                 title: "Dialogs";
 
                 Horizontal {
@@ -502,6 +1362,14 @@ export component ActionsView {
                     }
 
                     TextButton {
+                        text: "Show basic dialog";
+
+                        clicked => {
+                            basic_dialog.show();
+                        }
+                    }
+
+                    TextButton {
                         text: "Show full-screen dialog";
 
                         clicked => {
@@ -512,10 +1380,94 @@ export component ActionsView {
             }
 
             ComponentCard {
+                title: "Scaffold";
+
+                Horizontal {
+                    alignment: center;
+
+                    scaffold := Scaffold {
+                        width: 210px;
+                        height: 220px;
+
+                        Rectangle {
+                            width: parent.width;
+                            height: parent.height;
+
+                            MaterialText {
+                                x: MaterialStyleMetrics.padding_8;
+                                y: scaffold.content_padding_top + MaterialStyleMetrics.padding_8;
+                                text: "Content";
+                            }
+                        }
+
+                        TopAppBar {
+                            y: 0;
+                            width: parent.width;
+                            height <=> scaffold.top_bar_height;
+                            title: "Scaffold";
+                        }
+
+                        NavigationBar {
+                            y: scaffold.bottom_bar_y;
+                            width: parent.width;
+                            height <=> scaffold.bottom_bar_height;
+                            items: [
+                                {
+                                    icon: OutlinedIcons.dashboard,
+                                    selected_icon: FilledIcons.dashboard,
+                                    text: "Home"
+                                },
+                                {
+                                    icon: OutlinedIcons.search,
+                                    selected_icon: FilledIcons.search,
+                                    text: "Search"
+                                },
+                                {
+                                    icon: OutlinedIcons.favorite,
+                                    selected_icon: FilledIcons.favorite,
+                                    text: "Saved"
+                                }
+                            ];
+                        }
+
+                        FloatingActionButton {
+                            x: scaffold.fab_x;
+                            y: scaffold.fab_y;
+                            width <=> scaffold.fab_width;
+                            height <=> scaffold.fab_height;
+                            icon: OutlinedIcons.add;
+                        }
+                    }
+                }
+            }
+
+            ComponentCard {
                 title: "Dividers";
 
                 Horizontal {
                     HorizontalDivider {}
+
+                    HorizontalLayout {
+                        spacing: MaterialStyleMetrics.spacing_8;
+                        height: 40px;
+
+                        VerticalDivider {}
+                        VerticalDivider {}
+                    }
+                }
+            }
+
+            ComponentCard {
+                title: "Icons";
+
+                Horizontal {
+                    alignment: center;
+                    spacing: MaterialStyleMetrics.spacing_16;
+
+                    // The default content-color tint and the natural 24px size.
+                    Icon { source: Icons.check; }
+                    Icon { source: Icons.schedule; colorize: MaterialPalette.primary; }
+                    Icon { source: Icons.keyboard; width: 40px; height: 40px; }
                 }
             }
         }
@@ -554,15 +1506,109 @@ export component ActionsView {
             icon: OutlinedIcons.settings;
             text: "Settings";
         }
+
+        Group {
+            title: "Theme";
+
+            ComponentCard {
+                title: "Typography";
+
+                VerticalLayout {
+                    spacing: MaterialStyleMetrics.spacing_4;
+
+                    MaterialText {
+                        text: "Display small";
+                        style: MaterialTypography.display_small;
+                    }
+
+                    MaterialText {
+                        text: "Headline medium";
+                        style: MaterialTypography.headline_medium;
+                    }
+
+                    MaterialText {
+                        text: "Title large emphasized";
+                        style: MaterialTypography.title_large_emphasized;
+                    }
+
+                    MaterialText {
+                        text: "Body medium";
+                        style: MaterialTypography.body_medium;
+                    }
+
+                    MaterialText {
+                        text: "Label small emphasized";
+                        style: MaterialTypography.label_small_emphasized;
+                    }
+                }
+            }
+
+            ComponentCard {
+                title: "Motion & contrast";
+
+                Horizontal {
+                    alignment: center;
+
+                    ConnectedButtonGroup {
+                        items: [
+                            { text: "Expressive" },
+                            { text: "Standard" },
+                        ];
+                        selected_index: MaterialAnimations.motion-scheme == MaterialMotionScheme.expressive ? 0 : 1;
+
+                        selected_index_changed(index) => {
+                            MaterialAnimations.motion-scheme = index == 0 ? MaterialMotionScheme.expressive : MaterialMotionScheme.standard;
+                        }
+                    }
+                }
+
+                Horizontal {
+                    alignment: center;
+                    spacing: MaterialStyleMetrics.spacing_8;
+
+                    MaterialText {
+                        text: "Reduced motion";
+                        vertical_alignment: center;
+                    }
+
+                    Switch {
+                        checked <=> MaterialPalette.reduced-motion;
+                    }
+                }
+
+                Horizontal {
+                    alignment: center;
+                    spacing: MaterialStyleMetrics.spacing_8;
+
+                    MaterialText {
+                        text: "Contrast";
+                        vertical_alignment: center;
+                    }
+
+                    Slider {
+                        minimum: -1;
+                        maximum: 1;
+                        value <=> MaterialTheme.contrast-level;
+                        width: 220px;
+                    }
+
+                    MaterialText {
+                        text: MaterialTheme.contrast-level.to-fixed(2);
+                        vertical_alignment: center;
+                    }
+                }
+            }
+        }
     }
 
-    snackbar := SnackBar {
+    in-out property <[SnackBarVisuals]> snackbar_queue;
+
+    snackbar_host := SnackBarHost {
         x: -root.absolute_position.x;
         y: -root.absolute_position.y;
         width: MainWindowAdapter.width;
         height: MainWindowAdapter.height;
-        text: "This is a snackbar";
-        action_text: "Close";
+        queue: snackbar_queue;
     }
 
      dialog := Dialog {
@@ -573,12 +1619,7 @@ export component ActionsView {
         title: "What is a dialog?";
         default_action_text: "Okay";
         actions: ["Dismiss"];
-
-        MaterialText {
-            max_width: 400px;
-            text: "A dialog is a type of modal window that appears in front of app content to provide critical information, or prompt for a decision to be made.";
-            wrap: word_wrap;
-        }
+        text: "A dialog is a type of modal window that appears in front of app content to provide critical information, or prompt for a decision to be made.";
 
         action_clicked(index) => {
             dialog.close();
@@ -586,6 +1627,55 @@ export component ActionsView {
 
         default_action_clicked => {
             dialog.close();
+        }
+     }
+
+     basic_dialog := BasicAlertDialog {
+        x: -root.absolute_position.x;
+        y: -root.absolute_position.y;
+        width: MainWindowAdapter.width;
+        height: MainWindowAdapter.height;
+
+        dismissed => {
+            basic_dialog.close();
+        }
+
+        Rectangle {
+            border-radius: 28px;
+            background: MaterialPalette.surface_container_high;
+            clip: true;
+
+            VerticalLayout {
+                padding: 24px;
+                spacing: 24px;
+
+                MaterialText {
+                    text: "Custom content";
+                    style: MaterialTypography.headline_small;
+                    color: MaterialPalette.on_surface;
+                }
+
+                MaterialText {
+                    text: "A basic alert dialog centers arbitrary content — the caller supplies the surface, padding and actions.";
+                    style: MaterialTypography.body_medium;
+                    color: MaterialPalette.on_surface_variant;
+                    wrap: word_wrap;
+                    width: min(self.preferred-width, 232px);
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+
+                    TextButton {
+                        text: "Dismiss";
+
+                        clicked => {
+                            basic_dialog.close();
+                        }
+                    }
+                }
+            }
         }
      }
 

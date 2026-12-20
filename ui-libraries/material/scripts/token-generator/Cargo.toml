@@ -1,0 +1,11 @@
+# Copyright © SixtyFPS GmbH <info@slint.dev>
+# SPDX-License-Identifier: MIT
+
+[package]
+name = "material-token-generator"
+description = "Generates the Slint Material 3 Expressive design tokens from the pinned androidx sources"
+authors.workspace = true
+edition.workspace = true
+license = "MIT"
+version.workspace = true
+publish = false

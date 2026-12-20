@@ -3,43 +3,85 @@
 
 import {
     MaterialStyleMetrics,
+    MaterialPalette,
+    ListTile,
+    SegmentedListItem,
+    ListView,
     NavigationBar,
+    HorizontalFloatingToolbar,
+    VerticalFloatingToolbar,
+    FloatingToolbarColorStyle,
+    FloatingToolbarVerticalFabPosition,
+    IconButton,
+    ShortNavigationBar,
+    ShortNavigationBarArrangement,
+    NavigationItemIconPosition,
     BottomAppBar,
     NavigationDrawer,
     TextButton,
     ModalNavigationDrawer,
     NavigationRail,
+    WideNavigationRail,
+    ModalWideNavigationRail,
+    NavigationRailArrangement,
     Horizontal,
     NavigationItem,
     TabBar,
     SecondaryTabBar,
+    ScrollableTabBar,
+    ScrollableSecondaryTabBar,
     SearchBar,
+    AppBarWithSearch,
+    FlexibleBottomAppBar,
+    BottomAppBarArrangement,
     MaterialText,
     Vertical,
     ListItem,
-    AppBar,
-    SmallAppBar,
-    MediumAppBar,
-    LargeAppBar,
+    TopAppBar,
+    CenterAlignedTopAppBar,
+    MediumTopAppBar,
+    MediumFlexibleTopAppBar,
+    LargeTopAppBar,
+    LargeFlexibleTopAppBar,
+    CheckBox,
     CheckBoxTile,
     CheckState,
+    TriStateCheckbox,
     ActionChip,
+    AssistChip,
+    ElevatedAssistChip,
     FilterChip,
+    ElevatedFilterChip,
     InputChip,
-    TimePickerPopup,
+    SuggestionChip,
+    ElevatedSuggestionChip,
+    TimePicker,
+    TimeInput,
+    TimePickerDialog,
+    TimePickerDisplayMode,
+    VibrantTimePickerDialog,
     Switch,
     Slider,
     TextField,
+    RadioButton,
+    OutlinedTextField,
+    SecureTextField,
     RadioButtonTile,
     PopupMenu,
     DropDownMenu,
     MenuItem,
-    DatePickerPopup
+    MenuGroup,
+    MenuItemKind,
+    MenuVariant,
+    DatePicker,
+    DatePickerDialog,
+    DatePickerPopup,
+    DateRangePicker,
+    Icons
 } from "@material";
 
 import { Group } from "../components/group.slint";
 import { ComponentCard } from "../components/component_card.slint";
-import { MainWindowAdapter } from "../main_window_adapter.slint";
 import { MainWindowAdapter } from "../main_window_adapter.slint";
 import { FilledIcons, OutlinedIcons } from "../icons.slint";
 
@@ -79,6 +121,17 @@ export component NavigationView {
                         }
                     }
 
+                    AppBarWithSearch {
+                        leading-icon: FilledIcons.menu;
+                        placeholder-text: "Search color";
+                        empty_text: "No search history.";
+                        items: NavigationViewAdapter.search_items;
+
+                        edited(text) => {
+                            NavigationViewAdapter.search(text);
+                        }
+                    }
+
                     MaterialText {
                         text: "Select a color";
                         horizontal_alignment: center;
@@ -87,27 +140,60 @@ export component NavigationView {
             }
 
             ComponentCard {
-                title: "Bottom app bar";
+                title: "Floating toolbars";
 
-                BottomAppBar {
-                    icon_buttons: [
-                        {
-                            icon: OutlinedIcons.more_vert,
-                            enabled: true,
+                Horizontal {
+                    alignment: center;
+                    spacing: MaterialStyleMetrics.spacing_16;
 
-                        },
-                        {
-                            icon: OutlinedIcons.search,
-                            enabled: true,
-                            tooltip: "Search"
-                        },
-                        {
-                            icon: OutlinedIcons.favorite,
-                            enabled: true,
-                            tooltip: "Favorite"
-                        },
+                    HorizontalFloatingToolbar {
+                        fab-icon: OutlinedIcons.add;
+
+                        IconButton {
+                            icon: OutlinedIcons.check;
+                        }
+
+                        IconButton {
+                            icon: OutlinedIcons.edit;
+                        }
+
+                        IconButton {
+                            icon: OutlinedIcons.more_vert;
+                        }
+                    }
+
+                    VerticalFloatingToolbar {
+                        color-style: FloatingToolbarColorStyle.vibrant;
+                        fab-icon: OutlinedIcons.edit;
+                        fab-position: FloatingToolbarVerticalFabPosition.bottom;
+
+                        IconButton {
+                            icon: OutlinedIcons.check;
+                        }
+
+                        IconButton {
+                            icon: OutlinedIcons.favorite;
+                        }
+
+                        IconButton {
+                            icon: OutlinedIcons.search;
+                        }
+                    }
+                }
+            }
+
+            ComponentCard {
+                title: "Docked toolbar";
+
+                FlexibleBottomAppBar {
+                    width: 100%;
+                    arrangement: BottomAppBarArrangement.space-between;
+                    items: [
+                        { icon: OutlinedIcons.search, label: "Search" },
+                        { icon: OutlinedIcons.favorite, label: "Favorite" },
+                        { icon: OutlinedIcons.add, label: "Add" },
+                        { icon: OutlinedIcons.more_vert, label: "More" },
                     ];
-                    fab_icon:  OutlinedIcons.add;
                 }
             }
 
@@ -132,6 +218,64 @@ export component NavigationView {
                              text: "Account",
                           },
                     ];
+                }
+            }
+
+            ComponentCard {
+                title: "Short navigation bar";
+
+                Vertical {
+                    spacing: MaterialStyleMetrics.spacing_16;
+
+                    ShortNavigationBar {
+                        items: [
+                            {
+                                icon: OutlinedIcons.explore,
+                                selected_icon: FilledIcons.explore,
+                                text: "Explore",
+                            },
+                            {
+                                icon: OutlinedIcons.pets,
+                                selected_icon: FilledIcons.pets,
+                                text: "Pets",
+                                enabled: false,
+                            },
+                            {
+                                icon: OutlinedIcons.account_box,
+                                selected_icon: FilledIcons.account_box,
+                                text: "Account",
+                                badge: "3",
+                                show-badge: true,
+                            },
+                        ];
+                    }
+
+                    ShortNavigationBar {
+                        arrangement: ShortNavigationBarArrangement.centered;
+                        icon-position: NavigationItemIconPosition.start;
+                        items: [
+                            {
+                                icon: OutlinedIcons.explore,
+                                selected_icon: FilledIcons.explore,
+                                text: "Explore",
+                            },
+                            {
+                                icon: OutlinedIcons.pets,
+                                selected_icon: FilledIcons.pets,
+                                text: "Pets",
+                            },
+                            {
+                                icon: OutlinedIcons.account_box,
+                                selected_icon: FilledIcons.account_box,
+                                text: "Account",
+                            },
+                            {
+                                icon: OutlinedIcons.inbox,
+                                selected_icon: FilledIcons.inbox,
+                                text: "Inbox",
+                            },
+                        ];
+                    }
                 }
             }
 
@@ -212,7 +356,6 @@ export component NavigationView {
                     NavigationRail {
                         height: 500px;
                         fab_icon: FilledIcons.edit;
-                        alignment: center;
 
                         items: [
                             {
@@ -241,9 +384,127 @@ export component NavigationView {
             }
 
             ComponentCard {
+                title: "Wide navigation rail";
+
+                Vertical {
+                    spacing: MaterialStyleMetrics.spacing_16;
+                    alignment: start;
+
+                    Horizontal {
+                        alignment: center;
+                        spacing: MaterialStyleMetrics.spacing_16;
+
+                        wide_rail := WideNavigationRail {
+                            height: 500px;
+                            arrangement: NavigationRailArrangement.top;
+                            has-menu: true;
+                            fab-icon: FilledIcons.edit;
+
+                            menu-clicked => {
+                                self.toggle();
+                            }
+
+                            items: [
+                                {
+                                    icon: OutlinedIcons.inbox,
+                                    selected_icon: FilledIcons.inbox,
+                                    text: "Inbox",
+                                },
+                                {
+                                    icon: OutlinedIcons.outbox,
+                                    selected_icon: FilledIcons.outbox,
+                                    text: "Outbox",
+                                },
+                                {
+                                    icon: OutlinedIcons.favorite,
+                                    selected_icon: FilledIcons.favorite,
+                                    text: "Favorites",
+                                },
+                                {
+                                    icon: OutlinedIcons.delete,
+                                    selected_icon: FilledIcons.delete,
+                                    text: "Trash",
+                                }
+                            ];
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: center;
+
+                        Switch {
+                            checked <=> wide_rail.expanded;
+                        }
+
+                        MaterialText {
+                            text: "Expanded";
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+
+            ComponentCard {
+                title: "Modal wide navigation rail";
+
+                Vertical {
+                    spacing: MaterialStyleMetrics.spacing_16;
+
+                    Horizontal {
+                        alignment: center;
+
+                        modal_rail := ModalWideNavigationRail {
+                            height: 500px;
+                            arrangement: NavigationRailArrangement.top;
+                            has-menu: true;
+
+                            menu-clicked => {
+                                self.toggle();
+                            }
+
+                            items: [
+                                {
+                                    icon: OutlinedIcons.inbox,
+                                    selected_icon: FilledIcons.inbox,
+                                    text: "Inbox",
+                                },
+                                {
+                                    icon: OutlinedIcons.outbox,
+                                    selected_icon: FilledIcons.outbox,
+                                    text: "Outbox",
+                                },
+                                {
+                                    icon: OutlinedIcons.favorite,
+                                    selected_icon: FilledIcons.favorite,
+                                    text: "Favorites",
+                                },
+                                {
+                                    icon: OutlinedIcons.delete,
+                                    selected_icon: FilledIcons.delete,
+                                    text: "Trash",
+                                }
+                            ];
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: center;
+
+                        TextButton {
+                            text: "Show modal rail";
+
+                            clicked => {
+                                modal_rail.expand();
+                            }
+                        }
+                    }
+                }
+            }
+
+            ComponentCard {
                 title: "Tabs";
 
-                Horizontal {
+                Vertical {
                     TabBar {
                         items: [
                          {
@@ -260,6 +521,90 @@ export component NavigationView {
                             },
                         ];
                     }
+
+                    SecondaryTabBar {
+                        items: [
+                            {
+                                text: "Video",
+                                icon: OutlinedIcons.video_chat,
+                                leading_icon: true,
+                            },
+                            {
+                                text: "Photos",
+                                icon: OutlinedIcons.image,
+                                leading_icon: true,
+                            },
+                            {
+                                text: "Audio",
+                                icon: OutlinedIcons.music_note,
+                                leading_icon: true,
+                            },
+                        ];
+                    }
+
+                    ScrollableTabBar {
+                        items: [
+                            {
+                                text: "Video",
+                                icon: OutlinedIcons.video_chat,
+                            },
+                            {
+                                text: "Photos",
+                                icon: OutlinedIcons.image,
+                            },
+                            {
+                                text: "Audio",
+                                icon: OutlinedIcons.music_note,
+                            },
+                            {
+                                text: "Saved",
+                                icon: OutlinedIcons.favorite,
+                            },
+                            {
+                                text: "Calendar",
+                                icon: OutlinedIcons.calendar_month,
+                            },
+                            {
+                                text: "Inbox",
+                                icon: OutlinedIcons.inbox,
+                            },
+                        ];
+                    }
+
+                    ScrollableSecondaryTabBar {
+                        items: [
+                            {
+                                text: "Video",
+                                icon: OutlinedIcons.video_chat,
+                                leading_icon: true,
+                            },
+                            {
+                                text: "Photos",
+                                icon: OutlinedIcons.image,
+                                leading_icon: true,
+                            },
+                            {
+                                text: "Audio",
+                                icon: OutlinedIcons.music_note,
+                                leading_icon: true,
+                            },
+                            {
+                                text: "Saved",
+                                icon: OutlinedIcons.favorite,
+                                leading_icon: true,
+                            },
+                            {
+                                text: "Calendar",
+                                icon: OutlinedIcons.calendar_month,
+                                leading_icon: true,
+                            },
+                            {
+                                text: "Inbox",
+                                icon: OutlinedIcons.inbox,
+                                leading_icon: true,
+                            },
+                        ];
+                    }
                 }
             }
 
@@ -267,38 +612,58 @@ export component NavigationView {
                 title: "Top app bars";
 
                 Vertical {
-                    AppBar {
-                        leading_button: { icon: FilledIcons.menu, enabled: true };
-                        trailing_button: { icon: FilledIcons.account_circle, enabled: true };
+                    CenterAlignedTopAppBar {
+                        leading-button: { icon: FilledIcons.menu };
+                        trailing-buttons: [
+                            { icon: FilledIcons.account_circle },
+                        ];
                         title: "Product";
-                        show_background: true;
                     }
 
-                    SmallAppBar {
-                        leading_button: { icon: FilledIcons.menu, enabled: true };
-                        show_background: true;
+                    TopAppBar {
+                        leading-button: { icon: FilledIcons.menu };
                         title: "Small";
-                        trailing_buttons: [
-                            { icon: FilledIcons.calendar_month, enabled: true },
-                            { icon: FilledIcons.more_vert, enabled: true },
+                        trailing-buttons: [
+                            { icon: FilledIcons.calendar_month },
+                            { icon: FilledIcons.more_vert },
                         ];
                     }
 
-                    MediumAppBar {
-                        leading_button: { icon: FilledIcons.menu, enabled: true };
+                    MediumTopAppBar {
+                        leading-button: { icon: FilledIcons.menu };
                         title: "Medium";
-                        trailing_buttons: [
-                            { icon: FilledIcons.calendar_month, enabled: true },
-                            { icon: FilledIcons.more_vert, enabled: true },
+                        trailing-buttons: [
+                            { icon: FilledIcons.calendar_month },
+                            { icon: FilledIcons.more_vert },
                         ];
                     }
 
-                    LargeAppBar {
-                        leading_button: { icon: FilledIcons.menu, enabled: true };
+                    MediumFlexibleTopAppBar {
+                        leading-button: { icon: FilledIcons.menu };
+                        title: "Medium flexible";
+                        subtitle: "With subtitle";
+                        trailing-buttons: [
+                            { icon: FilledIcons.calendar_month },
+                            { icon: FilledIcons.more_vert },
+                        ];
+                    }
+
+                    LargeTopAppBar {
+                        leading-button: { icon: FilledIcons.menu };
                         title: "Large";
-                        trailing_buttons: [
-                            { icon: FilledIcons.calendar_month, enabled: true },
-                            { icon: FilledIcons.more_vert, enabled: true },
+                        trailing-buttons: [
+                            { icon: FilledIcons.calendar_month },
+                            { icon: FilledIcons.more_vert },
+                        ];
+                    }
+
+                    LargeFlexibleTopAppBar {
+                        leading-button: { icon: FilledIcons.menu };
+                        title: "Large flexible";
+                        subtitle: "With subtitle";
+                        trailing-buttons: [
+                            { icon: FilledIcons.calendar_month },
+                            { icon: FilledIcons.more_vert },
                         ];
                     }
                 }
@@ -312,6 +677,21 @@ export component NavigationView {
                 title: "Checkboxes";
 
                 Vertical {
+                    Horizontal {
+                        spacing: 8px;
+                        alignment: center;
+
+                        CheckBox {}
+
+                        CheckBox {
+                            check_state: CheckState.checked;
+                        }
+
+                        TriStateCheckbox {
+                            check_state: CheckState.partially_checked;
+                        }
+                    }
+
                     CheckBoxTile {
                         text: "Option 1";
                         tristate: true;
@@ -339,6 +719,17 @@ export component NavigationView {
                 title: "RadioButtons";
 
                 Vertical {
+                    Horizontal {
+                        spacing: 8px;
+                        alignment: center;
+
+                        RadioButton {}
+
+                        RadioButton {
+                            checked: true;
+                        }
+                    }
+
                     RadioButtonTile {
                         text: "Option 1";
                         checked: NavigationViewAdapter.radio_buttons[0];
@@ -378,7 +769,7 @@ export component NavigationView {
 
                 Vertical {
                     Horizontal {
-                        ActionChip {
+                        AssistChip {
                             text: "Assist";
                             icon: OutlinedIcons.calendar_month;
                         }
@@ -390,16 +781,34 @@ export component NavigationView {
 
                         InputChip {
                             text: "Input";
-                            trailing_icon: OutlinedIcons.delete;
+                            avatar_icon: OutlinedIcons.person;
+                            trailing_icon: OutlinedIcons.close;
                         }
 
-                        ActionChip {
+                        SuggestionChip {
                             text: "Suggestion";
                         }
                     }
 
                     Horizontal {
-                        ActionChip {
+                        ElevatedAssistChip {
+                            text: "Assist";
+                            icon: OutlinedIcons.calendar_month;
+                        }
+
+                        ElevatedFilterChip {
+                            checked: fc.checked;
+                            expressive: true;
+                            text: "Filter";
+                        }
+
+                        ElevatedSuggestionChip {
+                            text: "Suggestion";
+                        }
+                    }
+
+                    Horizontal {
+                        AssistChip {
                             text: "Assist";
                             icon: OutlinedIcons.calendar_month;
                             enabled: false;
@@ -413,10 +822,11 @@ export component NavigationView {
 
                         InputChip {
                             text: "Input";
+                            trailing_icon: OutlinedIcons.close;
                             enabled: false;
                         }
 
-                        ActionChip {
+                        ElevatedSuggestionChip {
                             text: "Suggestion";
                             enabled: false;
                         }
@@ -428,26 +838,117 @@ export component NavigationView {
                 title: "Menus";
 
                 Horizontal {
-                    alignment: center;
+                    alignment: space_around;
+                    spacing: 12px;
 
-                    menu_button := TextButton {
-                        text: "Show menu";
+                    Rectangle {
+                        width: menu_button.preferred-width;
+                        height: menu_button.preferred-height;
 
-                        clicked => {
-                            menu.show();
+                        menu_button := TextButton {
+                            width: 100%;
+                            height: 100%;
+                            text: "Menu";
+
+                            clicked => {
+                                menu.show();
+                            }
+                        }
+
+                        menu := PopupMenu {
+                            width: 100%;
+                            height: 100%;
+                            items: [
+                                { icon: OutlinedIcons.account_box, text: "Inbox" },
+                                { icon: OutlinedIcons.outbox, text: "Outbox", trailing_text: "Ctrl C" },
+                                { icon: OutlinedIcons.favorite, text: "Favorites" },
+                                { icon: OutlinedIcons.delete, text: "Trash", disabled: true },
+                            ];
                         }
                     }
 
+                    Rectangle {
+                        width: select_menu_button.preferred-width;
+                        height: select_menu_button.preferred-height;
 
-                    menu := PopupMenu {
-                        x: menu_button.x + menu_button.width / 2;
-                        y: menu_button.y + menu_button.height / 2;
-                        items: [
-                            { icon: OutlinedIcons.account_box, text: "Inbox", enabled: true },
-                            { icon: OutlinedIcons.outbox, text: "Outbox", enabled: true, trailing_text: "Ctrl C" },
-                            { icon: OutlinedIcons.favorite, text: "Favorites", enabled: true },
-                            { icon: OutlinedIcons.delete, text: "Trash", enabled: false },
-                        ];
+                        select_menu_button := TextButton {
+                            width: 100%;
+                            height: 100%;
+                            text: "Selectable";
+
+                            clicked => {
+                                select_menu.show();
+                            }
+                        }
+
+                        select_menu := PopupMenu {
+                            width: 100%;
+                            height: 100%;
+                            item-kind: MenuItemKind.selectable;
+                            items: [
+                                { icon: OutlinedIcons.account_box, text: "Inbox", selected: true, selected_icon: OutlinedIcons.check },
+                                { icon: OutlinedIcons.outbox, text: "Outbox" },
+                                { icon: OutlinedIcons.favorite, text: "Favorites" },
+                            ];
+                        }
+                    }
+
+                    Rectangle {
+                        width: vibrant_menu_button.preferred-width;
+                        height: vibrant_menu_button.preferred-height;
+
+                        vibrant_menu_button := TextButton {
+                            width: 100%;
+                            height: 100%;
+                            text: "Vibrant";
+
+                            clicked => {
+                                vibrant_menu.show();
+                            }
+                        }
+
+                        vibrant_menu := PopupMenu {
+                            width: 100%;
+                            height: 100%;
+                            variant: MenuVariant.vibrant;
+                            item-kind: MenuItemKind.checkable;
+                            items: [
+                                { text: "Checked", checked: true, selected_icon: OutlinedIcons.check },
+                                { icon: OutlinedIcons.favorite, text: "Unchecked", selected_icon: OutlinedIcons.check },
+                            ];
+                        }
+                    }
+                }
+            }
+
+            ComponentCard {
+                title: "Menu groups";
+
+                Horizontal {
+                    alignment: center;
+
+                    Rectangle {
+                        width: groups_menu_button.preferred-width;
+                        height: groups_menu_button.preferred-height;
+
+                        groups_menu_button := TextButton {
+                            width: 100%;
+                            height: 100%;
+                            text: "Show groups";
+
+                            clicked => {
+                                groups_menu.show();
+                            }
+                        }
+
+                        groups_menu := PopupMenu {
+                            width: 100%;
+                            height: 100%;
+                            groups: [
+                                { label: "File", items: [{ icon: OutlinedIcons.bookmark, text: "New" }, { text: "Open" }] },
+                                { label: "Edit", items: [{ text: "Copy" }, { text: "Paste" }] },
+                            ];
+                        }
                     }
                 }
             }
@@ -464,6 +965,23 @@ export component NavigationView {
 
                         clicked => {
                             time_picker.show();
+                        }
+                    }
+                }
+            }
+
+            ComponentCard {
+                title: "Time input";
+
+                Horizontal {
+                    alignment: center;
+
+                    TextButton {
+                        icon: OutlinedIcons.edit;
+                        text: "Show time input";
+
+                        clicked => {
+                            time_input.show();
                         }
                     }
                 }
@@ -487,6 +1005,23 @@ export component NavigationView {
             }
 
             ComponentCard {
+                title: "Date range picker";
+
+                Horizontal {
+                    alignment: center;
+
+                    TextButton {
+                        icon: Icons.date_range;
+                        text: "Show date range picker";
+
+                        clicked => {
+                            date_range_picker.show();
+                        }
+                    }
+                }
+            }
+
+            ComponentCard {
                 title: "DropDown menu";
 
                 Horizontal {
@@ -495,10 +1030,10 @@ export component NavigationView {
                         leading_icon: OutlinedIcons.search;
                         items:
                         [
-                            { icon: OutlinedIcons.bookmark, text: "Bookmark", enabled: true },
-                            { icon: OutlinedIcons.explore, text: "Explore", enabled: true },
-                            { icon: OutlinedIcons.chat_bubble, text: "Chat", enabled: true },
-                            { icon: OutlinedIcons.favorite, text: "Favorite", enabled: true },
+                            { icon: OutlinedIcons.bookmark, text: "Bookmark" },
+                            { icon: OutlinedIcons.explore, text: "Explore" },
+                            { icon: OutlinedIcons.chat_bubble, text: "Chat" },
+                            { icon: OutlinedIcons.favorite, text: "Favorite" },
                         ];
                     }
                 }
@@ -542,14 +1077,87 @@ export component NavigationView {
                     spacing: MaterialStyleMetrics.size_24;
                     Horizontal {
                         Slider {
-                            value: 50;
+                            value: 0.5;
                         }
                     }
 
                     Horizontal {
                         Slider {
-                            stop_count: 5;
+                            steps: 4;
                         }
+                    }
+                }
+            }
+        }
+
+        Group {
+            title: "Lists";
+
+            ComponentCard {
+                title: "Lists";
+
+                Vertical {
+
+                    ListTile {
+                        text: "Inbox";
+                        supporting_text: "12 new messages";
+                        avatar_icon: FilledIcons.inbox;
+                        avatar_background: MaterialPalette.primary_container;
+                        avatar_foreground: MaterialPalette.on_primary_container;
+                        interactive: true;
+                        clicked => { self.selected = !self.selected; }
+                    }
+
+                    ListTile {
+                        text: "Bookmarks";
+                        supporting_text: "Messages you marked";
+                        avatar_icon: FilledIcons.bookmark;
+                        avatar_background: MaterialPalette.secondary_container;
+                        avatar_foreground: MaterialPalette.on_secondary_container;
+                        selectable: true;
+                        trailing_icon: FilledIcons.bookmark;
+                    }
+
+                    ListTile {
+                        text: "Outbox";
+                        avatar_icon: OutlinedIcons.outbox;
+                    }
+
+                    ListTile {
+                        text: "Trash";
+                        supporting_text: "Disabled";
+                        avatar_icon: OutlinedIcons.delete;
+                        enabled: false;
+                    }
+                }
+            }
+
+            ComponentCard {
+                title: "Segmented lists";
+
+                Vertical {
+
+                    SegmentedListItem {
+                        text: "Today";
+                        supporting_text: "Selected";
+                        index: 0;
+                        count: 3;
+                        selectable: true;
+                        selected: true;
+                    }
+
+                    SegmentedListItem {
+                        text: "This week";
+                        index: 1;
+                        count: 3;
+                        selectable: true;
+                    }
+
+                    SegmentedListItem {
+                        text: "This month";
+                        index: 2;
+                        count: 3;
+                        interactive: true;
                     }
                 }
             }
@@ -567,7 +1175,7 @@ export component NavigationView {
                             leading_icon: FilledIcons.search;
                             trailing_icon: FilledIcons.close;
                             label: "Filled";
-                            placeholder_text: "hint text";
+                            placeholder: "hint text";
                             supporting_text: "supporting text";
 
                             leading_icon_clicked => {
@@ -581,12 +1189,12 @@ export component NavigationView {
                     }
 
                     Horizontal {
-                        TextField {
+                        OutlinedTextField {
                             text <=> top_tf.text;
                             leading_icon: FilledIcons.search;
                             trailing_icon: FilledIcons.close;
-                            label: "Filled";
-                            placeholder_text: "hint text";
+                            label: "Outlined";
+                            placeholder: "hint text";
                             supporting_text: "error text";
                             has_error: true;
 
@@ -604,9 +1212,17 @@ export component NavigationView {
                             leading_icon: FilledIcons.search;
                             trailing_icon: FilledIcons.close;
                             label: "Filled";
-                            placeholder_text: "hint text";
+                            placeholder: "hint text";
                             supporting_text: "supporting text";
                             enabled: false;
+                        }
+                    }
+
+                    Horizontal {
+                        SecureTextField {
+                            text <=> top_tf.text;
+                            label: "Password";
+                            supporting_text: "masked input";
                         }
                     }
                 }
@@ -669,25 +1285,82 @@ export component NavigationView {
         ];
     }
 
-    time_picker := TimePickerPopup {
+    time_picker := TimePickerDialog {
         // this is used to place the popup on 0,0 of the window and also to fill the window
         x: -root.absolute_position.x;
         y: -root.absolute_position.y;
         width: MainWindowAdapter.width;
         height: MainWindowAdapter.height;
-        title: @tr("Select time");
+        show_mode_toggle: true;
 
-        ok => {
+        TimePicker {
+            hour: 10;
+            minute: 30;
+        }
+
+        mode_toggle_clicked => {
+            time_picker.display_mode = time_picker.display_mode == TimePickerDisplayMode.picker ? TimePickerDisplayMode.input : TimePickerDisplayMode.picker;
+        }
+
+        confirm_clicked => {
+            time_picker.close();
+        }
+        dismiss_clicked => {
             time_picker.close();
         }
     }
 
-    date_picker := DatePickerPopup {
+    time_input := VibrantTimePickerDialog {
         // this is used to place the popup on 0,0 of the window and also to fill the window
         x: -root.absolute_position.x;
         y: -root.absolute_position.y;
         width: MainWindowAdapter.width;
         height: MainWindowAdapter.height;
-        title: @tr("Select date");
+        display_mode: TimePickerDisplayMode.input;
+
+        TimeInput {
+            hour: 10;
+            minute: 30;
+            vibrant: true;
+        }
+
+        confirm_clicked => {
+            time_input.close();
+        }
+        dismiss_clicked => {
+            time_input.close();
+        }
+    }
+
+    date_picker := DatePickerDialog {
+        // this is used to place the popup on 0,0 of the window and also to fill the window
+        x: -root.absolute_position.x;
+        y: -root.absolute_position.y;
+        width: MainWindowAdapter.width;
+        height: MainWindowAdapter.height;
+
+        DatePicker {
+            title: @tr("Select date");
+        }
+
+        confirm_clicked => {
+            date_picker.close();
+        }
+    }
+
+    date_range_picker := DatePickerDialog {
+        // this is used to place the popup on 0,0 of the window and also to fill the window
+        x: -root.absolute_position.x;
+        y: -root.absolute_position.y;
+        width: MainWindowAdapter.width;
+        height: MainWindowAdapter.height;
+
+        DateRangePicker {
+            title: @tr("Select dates");
+        }
+
+        confirm_clicked => {
+            date_range_picker.close();
+        }
     }
 }

@@ -16,7 +16,8 @@ use i_slint_core::item_rendering::HasFont;
 use i_slint_core::items::{CapitalizationMode, ColorScheme, InputType};
 use i_slint_core::lengths::{LogicalLength, PhysicalEdges};
 use i_slint_core::platform::{Key, WindowAdapter, WindowEvent, WindowEventDispatchResult};
-use jni::objects::{JClass, JClassLoader, JString, LoaderContext};
+use jni::objects::{JClass, JClassLoader, JString, LoaderContext, ReleaseMode};
+use jni::refs::Reference;
 use jni::sys::{jfloat, jint};
 use jni::{Env, JavaVM, bind_java_type};
 use std::sync::OnceLock;
@@ -52,6 +53,10 @@ bind_java_type! {
             name = "color_scheme",
             sig = () -> jint,
         },
+        fn contrast {
+            name = "contrast",
+            sig = () -> jfloat,
+        },
         fn font_scale {
             name = "font_scale",
             sig = () -> jfloat,
@@ -63,6 +68,14 @@ bind_java_type! {
         fn vertical_scroll_factor {
             name = "vertical_scroll_factor",
             sig = () -> jfloat,
+        },
+        fn animator_duration_scale {
+            name = "animator_duration_scale",
+            sig = () -> jfloat,
+        },
+        fn system_color_schemes {
+            name = "system_color_schemes",
+            sig = () -> jint[],
         },
         fn get_clipboard {
             name = "get_clipboard",
@@ -182,6 +195,10 @@ bind_java_type! {
         pub static fn input_method_key_event {
             sig = (key_code: jint, unicode_char: jint, action: jint, repeat_count: jint) -> (),
             fn = callback_input_method_key_event,
+        },
+        pub static fn set_animator_duration_scale {
+            sig = (scale: jfloat) -> (),
+            fn = callback_set_animator_duration_scale,
         },
         pub static fn update_text {
             sig = (
@@ -685,6 +702,30 @@ impl JavaHelper {
         })
     }
 
+    pub fn contrast(&self) -> Result<f32, jni::errors::Error> {
+        self.with_jni_env(|env, helper| helper.contrast(env))
+    }
+
+    /// `Settings.Global.ANIMATOR_DURATION_SCALE`; Android's accessibility
+    /// "Remove animations" toggle sets it to 0.
+    pub fn animator_duration_scale(&self) -> Result<f32, jni::errors::Error> {
+        self.with_jni_env(|env, helper| helper.animator_duration_scale(env))
+    }
+
+    /// The platform's Material dynamic colors, packed as
+    /// `i_slint_core::material::android_system_schemes` expects; `Ok(None)`
+    /// below API 31, where Android doesn't do dynamic color.
+    pub fn system_color_schemes(&self) -> Result<Option<Vec<i32>>, jni::errors::Error> {
+        self.with_jni_env(|env, helper| {
+            let array = helper.system_color_schemes(env)?;
+            if array.is_null() {
+                return Ok(None);
+            }
+            let elements = unsafe { array.get_elements(env, ReleaseMode::NoCopyBack) }?;
+            Ok(Some(elements.to_vec()))
+        })
+    }
+
     /// `night_mode` is a `Configuration.UI_MODE_NIGHT_*` value.
     pub fn set_system_colors(&self, ctx: &i_slint_core::SlintContext, night_mode: i32) {
         ctx.set_color_scheme(match night_mode {
@@ -921,6 +962,16 @@ fn callback_set_night_mode<'local>(
         if let Some(w) = CURRENT_WINDOW.with_borrow(|x| x.upgrade()) {
             let ctx = i_slint_core::window::WindowInner::from_pub(&w.window).context();
             w.java_helper.set_system_colors(ctx, night_mode);
+            if let Ok(contrast) = w.java_helper.contrast() {
+                ctx.set_contrast_preference(contrast);
+            }
+            // A UI-mode change can move the system dynamic colors (the
+            // API 34+ role resources resolve per uiMode/contrast); re-read.
+            if let Ok(Some(data)) = w.java_helper.system_color_schemes()
+                && let Some(schemes) = i_slint_core::material::android_system_schemes(&data)
+            {
+                ctx.set_platform_schemes(Some(schemes));
+            }
         }
     })
     .unwrap();
@@ -940,6 +991,31 @@ fn callback_set_font_scale<'local>(
         if let Some(w) = CURRENT_WINDOW.with_borrow(|x| x.upgrade()) {
             let ctx = i_slint_core::window::WindowInner::from_pub(&w.window).context();
             ctx.set_platform_default_font_size(Some(size));
+        }
+    })
+    .unwrap();
+    Ok(())
+}
+
+fn callback_set_animator_duration_scale<'local>(
+    _env: &mut Env<'local>,
+    _class: JClass<'local>,
+    scale: jfloat,
+) -> Result<(), jni::errors::Error> {
+    // Reject transients for the same reason as `callback_set_font_scale`.
+    if !(scale.is_finite() && scale >= 0.0) {
+        return Ok(());
+    }
+    i_slint_core::api::invoke_from_event_loop(move || {
+        if let Some(w) = CURRENT_WINDOW.with_borrow(|x| x.upgrade()) {
+            let ctx = i_slint_core::window::WindowInner::from_pub(&w.window).context();
+            ctx.set_animation_duration_scale(scale);
+            // A scale of 0 is what "Remove animations" sets, see `set_motion_preference`.
+            ctx.set_motion_preference(if scale == 0.0 {
+                MotionPreference::Reduced
+            } else {
+                MotionPreference::NoPreference
+            });
         }
     })
     .unwrap();

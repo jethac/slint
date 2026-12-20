@@ -108,6 +108,13 @@ fn default(ty: &Type, text: &str) -> BuiltinPropertyDefault {
     if text == "computed" {
         return BuiltinPropertyDefault::Computed;
     }
+    // Parenthesized defaults allow token sequences that aren't a single `tt`,
+    // such as the percentage literal `0%`.
+    let text = if let Some(stripped) = text.strip_prefix('(').and_then(|t| t.strip_suffix(')')) {
+        stripped
+    } else {
+        text
+    };
     if text.starts_with('"') {
         return BuiltinPropertyDefault::Expr(ConstantExpression::StringLiteral(
             crate::literals::unescape_string(text).unwrap(),
@@ -636,6 +643,14 @@ fn build(l: &mut Loader) {
         @since("1.5") in property <length> border-bottom-left-radius: computed;
         ///
         @since("1.5") in property <length> border-bottom-right-radius: computed;
+        /// The element's outline as a `shape` value (e.g. from `Shapes`): when set,
+        /// the shape drives the background, border, clip, shadows and hit-testing,
+        /// and the `border-radius` properties are ignored (setting both is a compile
+        /// error).
+        in property <shape> shape;
+        /// How the `shape`'s own coordinate space maps into the element's bounds.
+        /// \default fill
+        in property <ShapeFit> shape-fit;
         //! ## Drop Shadows
         //!
         //! Use the `drop-shadow-*` properties to draw a shadow of a rectangle's painted shape.
@@ -1107,6 +1122,10 @@ fn build(l: &mut Loader) {
         /// with `overflow` set to `elide`, the ellipsis is placed on the last visible line.
         /// Values less than or equal to zero don't limit the number of lines.
         @since("1.18") in property <int> max-lines;
+        /// The minimum number of lines the element is sized to: the text's height never
+        /// falls below `min-lines` times the line height, even when the text has fewer
+        /// lines or is empty. Values less than or equal to zero reserve no minimum.
+        in property <int> min-lines;
         /// The text rendered.
         in property <string> text;
         /// The vertical alignment of the text.
@@ -1144,6 +1163,53 @@ fn build(l: &mut Loader) {
         /// }
         /// ```
         @since("1.1") in property <bool> font-italic;
+        /// Whether or not a line should be drawn under the text, like the CSS
+        /// `text-decoration: underline` declaration.
+        ///
+        /// ```slint "font-underline: true;" imageAlt="text font-underline" width="200" height="200" needsBackground
+        /// Text {
+        ///     text: "Underlined";
+        ///     color: black;
+        ///     font-underline: true;
+        ///     font-size: 40pt;
+        /// }
+        /// ```
+        in property <bool> font-underline;
+        /// Whether or not a line should be drawn through the text, like the CSS
+        /// `text-decoration: line-through` declaration.
+        ///
+        /// ```slint "font-strikeout: true;" imageAlt="text font-strikeout" width="200" height="200" needsBackground
+        /// Text {
+        ///     text: "Struck out";
+        ///     color: black;
+        ///     font-strikeout: true;
+        ///     font-size: 40pt;
+        /// }
+        /// ```
+        in property <bool> font-strikeout;
+        /// The width of the font, like the CSS `font-stretch` property, expressed as a
+        /// percentage where `100%` is the normal width. Smaller percentages select a
+        /// condensed face, larger ones an expanded face. When the selected font is a
+        /// variable font, the value maps onto its `wdth` axis and is clamped to the
+        /// axis' range. `0%` means unset and falls back to the enclosing `Window`'s
+        /// `default-font-stretch`. Use the <Link type="FontStretch" /> namespace for
+        /// predefined constants.
+        in property <percent> font-stretch: (0%);
+        /// Whether the font's optical-size axis (`opsz`) follows the used font size,
+        /// like the CSS `font-optical-sizing` property.
+        /// \default FontOpticalSizing.inherit
+        in property <FontOpticalSizing> font-optical-sizing;
+        /// Settings for the axes of a variable font, like the CSS
+        /// `font-variation-settings` property. The shorthand syntax is a
+        /// comma-separated list of a four-character axis tag string followed by a
+        /// value, for example `font-variation-settings: "wght" 700, "GRAD" -200;`.
+        /// A general `[FontVariation]` value such as `[{ tag: "wght", value: 700 }]`
+        /// works too. Each setting overrides the axis that `font-weight`,
+        /// `font-stretch` or `font-optical-sizing` would provide for the same tag,
+        /// and values are clamped to the font's axis ranges. An empty list means
+        /// unset and falls back to the enclosing `Window`'s
+        /// `default-font-variation-settings`.
+        in property <[FontVariation]> font-variation-settings;
         /// How the text should behave when it exceeds the available space.
         in property <TextOverflow> overflow;
         /// ```slint "wrap: word-wrap;" imageAlt="wrap" width="200" height="200" needsBackground
@@ -1181,6 +1247,20 @@ fn build(l: &mut Loader) {
         /// }
         /// ```
         @since("1.18") in property <float> line-height-factor: 1;
+        /// The absolute line height applied to each line, replacing the font's natural line
+        /// height (ascent + descent + line gap). It takes precedence over `line-height-factor`.
+        /// The default of `0` keeps the natural line height; a value smaller than the natural
+        /// line height can make the lines overlap.
+        ///
+        /// ```slint "line-height: 30px;" imageAlt="text with absolute line height" width="200" height="200" needsBackground
+        /// Text {
+        ///     text: "Two lines\nof text";
+        ///     color: black;
+        ///     font-size: 30pt;
+        ///     line-height: 30px;
+        /// }
+        /// ```
+        in property <length> line-height;
         /// The brush used for the text outline.
         /// ```slint "stroke: darkblue;" imageAlt="text stroke" width="300" height="200" needsBackground
         /// Text {
@@ -1263,6 +1343,22 @@ fn build(l: &mut Loader) {
         in property <string> default-font-family;
         /// The default font size used to render the text, when no size is specified via markup. If unset (or zero), the value falls back to the enclosing `Window`'s `default-font-size`.
         in property <length> default-font-size;
+        /// The default font width used to render the text, when no `<font>` tag in the markup
+        /// specifies one. It's a percentage like the CSS `font-stretch` property and maps onto
+        /// a variable font's `wdth` axis. `0%` means unset and falls back to the enclosing
+        /// `Window`'s `default-font-stretch`.
+        /// \default 0%
+        in property <percent> default-font-stretch: (0%);
+        /// The default optical-size behavior used to render the text, when no `<font>` tag in
+        /// the markup specifies one, like the CSS `font-optical-sizing` property.
+        /// \default FontOpticalSizing.inherit
+        in property <FontOpticalSizing> default-font-optical-sizing;
+        /// The default variable font axes used to render the text, when no `<font>` tag in the
+        /// markup specifies one, like the CSS `font-variation-settings` property. An empty list
+        /// means unset and falls back to the enclosing `Window`'s
+        /// `default-font-variation-settings`.
+        /// \default []
+        in property <[FontVariation]> default-font-variation-settings;
         /// The horizontal alignment of the text.
         in property <TextHorizontalAlignment> horizontal-alignment;
         /// The color used for rendering links in the text.
@@ -1390,6 +1486,13 @@ fn build(l: &mut Loader) {
         /// be reset to `false`.
         /// :::
         in property <bool> enabled: true;
+        /// The area's outline: when set, hit-testing (`clicked`, `has-hover`, and
+        /// the other pointer interactions) is bounded by the shape instead of the
+        /// element's rectangle.
+        in property <shape> shape;
+        /// How the `shape`'s own coordinate space maps into the element's bounds.
+        /// \default fill
+        in property <ShapeFit> shape-fit;
         /// Set to true when the mouse is over the `TouchArea` area.
         out property <bool> has-hover;
         /// The mouse cursor when the mouse is hovering the `TouchArea`.
@@ -1613,6 +1716,10 @@ fn build(l: &mut Loader) {
         /// A `pos` outside the scrollable range is clamped to it.
         /// Pass `ScrollBehavior.instant` to jump or `ScrollBehavior.smooth` to animate.
         @since("1.19") function scroll-to(pos: Point, behavior: ScrollBehavior) { BuiltinFunction.ScrollTo }
+        /// The velocity of the pointer in logical pixels per second at the moment a flick
+        /// gesture ends, written when the pointer is released after a drag. Use it as the
+        /// `initial-velocity` of `animate` blocks to continue a fling with a spring.
+        out property <Point> release-velocity;
     } }
 
     element! {
@@ -1696,6 +1803,14 @@ fn build(l: &mut Loader) {
         out property <Point> current-position;
         /// `true` while the gesture is recognized, false otherwise.
         out property <bool> swiping;
+        /// `true` while the pointer is held down on the gesture area and the gesture
+        /// has not been cancelled, regardless of whether the swipe was recognized yet.
+        out property <bool> pressed;
+        /// The velocity of the pointer in logical pixels per second at the moment a swipe
+        /// gesture ends, written when the pointer is released while `swiping`, before the
+        /// `swiped` callback runs. Use it as the `initial-velocity` of `animate` blocks to
+        /// continue a release into a spring.
+        out property <Point> release-velocity;
         //! ### Handle swipe directions properties
         /// \default false
         in property <bool> handle-swipe-left;
@@ -2271,6 +2386,15 @@ fn build(l: &mut Loader) {
         in property <length> default-font-size;
         /// The font weight to use as default in text elements inside this window, that don't have their `font-weight` property set. The values range from 100 (lightest) to 900 (thickest). 400 is the normal weight. Use the <Link type="FontWeight" /> namespace for predefined constants.
         in property <int> default-font-weight;
+        /// The font width to use as default in text elements inside this window, that don't have their `font-stretch` property set, like the CSS `font-stretch` property. Maps onto a variable font's `wdth` axis.
+        /// \default 0%
+        in property <percent> default-font-stretch: (0%);
+        /// The optical-size behavior to use as default in text elements inside this window, that don't have their `font-optical-sizing` property set, like the CSS `font-optical-sizing` property.
+        /// \default FontOpticalSizing.inherit
+        in property <FontOpticalSizing> default-font-optical-sizing;
+        /// The variable font axes to use as default in text elements inside this window, that don't have their `font-variation-settings` property set, like the CSS `font-variation-settings` property.
+        /// \default []
+        in property <[FontVariation]> default-font-variation-settings;
         /// The window icon shown in the title bar or the task bar on window managers supporting it.
         in property <image> icon;
         /// Whether the window should be borderless/frameless or not.
@@ -2377,6 +2501,8 @@ fn build(l: &mut Loader) {
         in property <length> border-top-right-radius;
         in property <length> border-bottom-left-radius;
         in property <length> border-bottom-right-radius;
+        in property <shape> shape;
+        in property <ShapeFit> shape-fit;
         in property <length> offset-x;
         in property <length> offset-y;
         in property <color> color;
@@ -2403,6 +2529,24 @@ fn build(l: &mut Loader) {
         BackdropBlur: BackdropBlur
     }
 
+    item! { ElevationShadow: Empty {
+        in property <length> border-top-left-radius;
+        in property <length> border-top-right-radius;
+        in property <length> border-bottom-left-radius;
+        in property <length> border-bottom-right-radius;
+        in property <shape> shape;
+        in property <ShapeFit> shape-fit;
+        in property <length> elevation;
+        in property <color> ambient-shadow-color;
+        in property <color> spot-shadow-color;
+        in property <float> caster-alpha;
+    } }
+
+    element! {
+        @is_internal @expands_to_parent_geometry
+        ElevationShadow: ElevationShadow
+    }
+
     item! { TextInput {
         /// The text rendered and editable by the user.
         in-out property <string> text;
@@ -2414,6 +2558,29 @@ fn build(l: &mut Loader) {
         @since("1.1") in property <bool> font-italic;
         /// The weight of the font. The values range from 100 (lightest) to 900 (thickest). 400 is the normal weight.
         in property <int> font-weight;
+        /// The width of the font as a percentage, like the CSS `font-stretch` property:
+        /// `100%` is the normal width, smaller percentages select a condensed face and
+        /// larger ones an expanded face. When the selected font is a variable font the
+        /// value maps onto its `wdth` axis and is clamped to the axis' range. `0%`
+        /// means unset and falls back to the enclosing `Window`'s `default-font-stretch`.
+        /// Use the <Link type="FontStretch" /> namespace for predefined constants.
+        /// \default 0%
+        in property <percent> font-stretch: (0%);
+        /// Whether the font's optical-size axis (`opsz`) follows the used font size,
+        /// like the CSS `font-optical-sizing` property.
+        /// \default FontOpticalSizing.inherit
+        in property <FontOpticalSizing> font-optical-sizing;
+        /// Settings for the axes of a variable font, like the CSS
+        /// `font-variation-settings` property: a comma-separated list of a
+        /// four-character axis tag string followed by a value, for example
+        /// `font-variation-settings: "wght" 700, "GRAD" -200;`, or a general
+        /// `[FontVariation]` value. Each setting overrides the axis that
+        /// `font-weight`, `font-stretch` or `font-optical-sizing` would provide for
+        /// the same tag, and values are clamped to the font's axis ranges. An empty
+        /// list means unset and falls back to the enclosing `Window`'s
+        /// `default-font-variation-settings`.
+        /// \default []
+        in property <[FontVariation]> font-variation-settings;
         /// The color of the text.
         /// \default depends on the style
         in property <brush> color: computed; // StyleMetrics.default-text-color  set in apply_default_properties_from_style
@@ -2436,6 +2603,11 @@ fn build(l: &mut Loader) {
         /// like `1`. Unlike CSS `line-height`, the factor is relative to the natural line height,
         /// not the font size, and keyword or length values aren't supported.
         @since("1.18") in property <float> line-height-factor: 1;
+        /// The absolute line height applied to each line, replacing the font's natural line
+        /// height (ascent + descent + line gap). It takes precedence over `line-height-factor`.
+        /// The default of `0` keeps the natural line height; a value smaller than the natural
+        /// line height can make the lines overlap.
+        in property <length> line-height;
         in property <length> width: computed;
         in property <length> height: computed;
         /// The height of the page used to compute how much to scroll when the user presses page up or page down.
@@ -2445,6 +2617,10 @@ fn build(l: &mut Loader) {
         in property <length> text-cursor-width: computed; // StyleMetrics.text-cursor-width  set in apply_default_properties_from_style
         ///  Use this to configure `TextInput` for editing special input, such as password fields.
         in property <InputType> input-type;
+        /// The character substituted for every character of the text while `input-type` is `password`.
+        /// Only the first character of the string is used.
+        /// \default "●"  (`'\u{25CF}'`)
+        in property <string> password-character;
         /// Hints for the platform's input method (such as a soft keyboard), for example to configure auto-capitalization.
         /// The input method may take these hints into account, but might also ignore them.
         @since("1.18") in property <InputMethodHints> input-method-hints;
@@ -2587,6 +2763,8 @@ fn build(l: &mut Loader) {
         in property <length> border-width;
         in property <bool> clip;
         in property <bool> is-visibility-clip;
+        in property <shape> shape;
+        in property <ShapeFit> shape-fit;
     } }
 
     element! {
@@ -3313,6 +3491,10 @@ fn build(l: &mut Loader) {
         //!
 
         @fake in property <string> commands;
+        /// A `shape` value used as the path's outline instead of the `commands`.
+        /// The `fit`/`viewbox-*` properties apply to the shape's bounding box,
+        /// and the shape's own fill rule is used for filling.
+        in property <shape> shape;
         /// Defines how the path's view box is scaled to fit the element's width and height.
         /// If no view box is defined, the implicit bounding rectangle is used.
         @since("1.16") in property <ImageFit> fit: ImageFit.contain;
@@ -3839,6 +4021,10 @@ fn build(l: &mut Loader) {
             in property <duration> duration;
             @since("1.9") in property <AnimationDirection> direction;
             in property <easing> easing;
+            /// The velocity a spring starts out with, in animated property units per
+            /// second. A carried-over velocity takes precedence — see
+            /// `initial-velocity` in the animations documentation.
+            in property <float> initial-velocity;
             in property <float> iteration-count: 1.0;
             @since("1.17") in property <bool> enabled: true;
             @since("1.19") in property <AngleInterpolation> angle-interpolation;

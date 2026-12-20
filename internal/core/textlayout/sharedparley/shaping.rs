@@ -10,6 +10,8 @@
 //! dependencies, so neither may shape through anything narrower.
 
 use super::*;
+use crate::SharedString;
+use crate::model::Model;
 
 /// Font size of inline `code` runs, as a fraction of the surrounding body
 /// text. Matches the convention used by GitHub-style markdown renderers — the
@@ -36,6 +38,9 @@ pub(super) struct Brush {
 #[derive(Clone, PartialEq)]
 pub(super) struct LayoutWithoutLineBreaksBuilder {
     font_request: Option<FontRequest>,
+    /// Snapshot of `font_request.variations` so equality compares axis values
+    /// rather than only the `ModelRc` pointer (for in-place model mutations).
+    variation_settings: Vec<(SharedString, f32)>,
     /// See [`crate::item_rendering::RenderString::line_height_factor`].
     pub(super) line_height_factor: Option<f32>,
     pub(super) text_wrap: TextWrap,
@@ -64,9 +69,14 @@ impl LayoutWithoutLineBreaksBuilder {
             .as_ref()
             .and_then(|font_request| font_request.pixel_size)
             .unwrap_or(DEFAULT_FONT_SIZE);
+        let variation_settings = font_request
+            .as_ref()
+            .map(|fr| fr.variations.iter().map(|v| (v.tag, v.value)).collect())
+            .unwrap_or_default();
 
         Self {
             font_request,
+            variation_settings,
             line_height_factor,
             text_wrap,
             stroke,
@@ -76,12 +86,44 @@ impl LayoutWithoutLineBreaksBuilder {
         }
     }
 
+    /// Whether the variable font axis inputs (`weight`, `stretch`,
+    /// `optical_sizing`, `font-variation-settings` values, and `pixel_size`
+    /// which drives `opsz: auto`) match `other`.
+    pub(super) fn matches_font_axes(&self, other: &Self) -> bool {
+        match (&self.font_request, &other.font_request) {
+            (Some(a), Some(b)) => {
+                a.weight == b.weight
+                    && a.stretch == b.stretch
+                    && a.optical_sizing == b.optical_sizing
+                    && self.variation_settings == other.variation_settings
+                    && self.pixel_size == other.pixel_size
+            }
+            (None, None) => true,
+            _ => false,
+        }
+    }
+
+    /// The `FontVariations` list pushed as the paragraph default style, using
+    /// the snapshotted `variation_settings` so shaping and equality checks
+    /// always observe the same axis values.
+    fn shaping_variations(&self) -> Vec<(SharedString, f32)> {
+        let mut result: Vec<(SharedString, f32)> = Vec::new();
+        if self.font_request.as_ref().is_some_and(|fr| fr.optical_sizing.unwrap_or(true)) {
+            result.push((SharedString::from("opsz"), self.pixel_size.get()));
+        }
+        crate::graphics::merge_variation_pairs(&mut result, self.variation_settings.iter());
+        result
+    }
+
+    /// The builder plus the `FontVariations` axis list pushed as the default —
+    /// callers keep it in [`TextParagraph::variations`] so that renderers can
+    /// reconstruct a run's user-space axis settings.
     fn ranged_builder<'a>(
         &self,
         layout_ctx: &'a mut parley::LayoutContext<Brush>,
         font_ctx: &'a mut FontContext,
         text: &'a str,
-    ) -> parley::RangedBuilder<'a, Brush> {
+    ) -> (parley::RangedBuilder<'a, Brush>, Vec<parley::style::FontVariation>) {
         // Use the requested font's natural line-height ratio for every run so fallback fonts,
         // such as the symbol font used for password characters, don't enlarge the line box.
         // `FontSizeRelative` scales the result with each styled span's font size.
@@ -92,6 +134,7 @@ impl LayoutWithoutLineBreaksBuilder {
 
         let mut builder =
             layout_ctx.ranged_builder(&mut font_ctx.inner, text, self.scale_factor.get(), false);
+        let mut default_variations = Vec::new();
 
         if let Some(ratio) = line_height_ratio {
             builder.push_default(parley::StyleProperty::LineHeight(
@@ -130,6 +173,19 @@ impl LayoutWithoutLineBreaksBuilder {
                     parley::style::FontWeight::new(weight as f32),
                 ));
             }
+            if let Some(stretch) = font_request.stretch {
+                builder.push_default(parley::StyleProperty::FontWidth(
+                    parley::style::FontWidth::from_percentage(stretch),
+                ));
+            }
+            default_variations = parley_variation_list(self.shaping_variations().into_iter());
+            if !default_variations.is_empty() {
+                builder.push_default(parley::StyleProperty::FontVariations(
+                    parley::style::FontVariations::List(std::borrow::Cow::Owned(
+                        default_variations.clone(),
+                    )),
+                ));
+            }
             if let Some(letter_spacing) = font_request.letter_spacing {
                 builder.push_default(parley::StyleProperty::LetterSpacing(letter_spacing.get()));
             }
@@ -138,6 +194,12 @@ impl LayoutWithoutLineBreaksBuilder {
             } else {
                 parley::style::FontStyle::Normal
             }));
+            if font_request.underline {
+                builder.push_default(parley::StyleProperty::Underline(true));
+            }
+            if font_request.strikeout {
+                builder.push_default(parley::StyleProperty::Strikethrough(true));
+            }
         }
         builder.push_default(parley::StyleProperty::FontSize(self.pixel_size.get()));
         builder.push_default(parley::StyleProperty::WordBreak(match self.text_wrap {
@@ -169,24 +231,32 @@ impl LayoutWithoutLineBreaksBuilder {
             link_color: None,
         }));
 
-        builder
+        (builder, default_variations)
     }
 
     /// Note that the selection is deliberately absent here: it is a rendering concern, not a
     /// styling one, and baking it into the layout both makes the layout uncacheable across
     /// selection changes and makes sub-glyph selection boundaries unrepresentable. See
     /// [`SelectionSpan`].
+    ///
+    /// Besides the layout, this returns the `FontVariations` axis lists pushed
+    /// to the shaper (the paragraph default plus one list per styled range, in
+    /// push order), which renderers need to reconstruct a run's user-space
+    /// axis settings.
     pub(super) fn build(
         &self,
         font_context: &mut FontContext,
         text: &str,
         formatting: impl IntoIterator<Item = i_slint_common::styled_text::FormattedSpan>,
         link_color: Option<Color>,
-    ) -> parley::Layout<Brush> {
+    ) -> (parley::Layout<Brush>, ParagraphVariations) {
         use i_slint_common::styled_text::Style;
 
         LAYOUT_CONTEXT.with_borrow_mut(|layout_ctx| {
-            let mut builder = self.ranged_builder(layout_ctx, font_context, text);
+            let (mut builder, default_variations) =
+                self.ranged_builder(layout_ctx, font_context, text);
+            let mut variation_ranges: Vec<(Range<usize>, Vec<parley::style::FontVariation>)> =
+                Vec::new();
 
             // filter empty ranges otherwise parley will panic on assert
             for span in formatting.into_iter().filter(|s| !s.range.is_empty()) {
@@ -249,21 +319,200 @@ impl LayoutWithoutLineBreaksBuilder {
                             span.range,
                         );
                     }
+                    Style::FontTag(font_tag) => {
+                        if let Some(color) = font_tag.color {
+                            builder.push(
+                                parley::StyleProperty::Brush(Brush {
+                                    override_fill_color: Some(crate::Color::from_argb_encoded(
+                                        color,
+                                    )),
+                                    stroke: self.stroke,
+                                    link_color: None,
+                                }),
+                                span.range.clone(),
+                            );
+                        }
+                        if let Some(stretch) = font_tag.font_stretch {
+                            builder.push(
+                                parley::StyleProperty::FontWidth(
+                                    parley::style::FontWidth::from_percentage(stretch),
+                                ),
+                                span.range.clone(),
+                            );
+                        }
+                        if font_tag.font_variation_settings.is_some()
+                            || font_tag.font_optical_sizing.is_some()
+                        {
+                            let variations = self.font_tag_variations(&font_tag);
+                            builder.push(
+                                parley::StyleProperty::FontVariations(
+                                    parley::style::FontVariations::List(std::borrow::Cow::Owned(
+                                        variations.clone(),
+                                    )),
+                                ),
+                                span.range.clone(),
+                            );
+                            variation_ranges.push((span.range, variations));
+                        }
+                    }
                 }
             }
 
-            builder.build(text)
+            (
+                builder.build(text),
+                ParagraphVariations { default_list: default_variations, ranges: variation_ranges },
+            )
         })
+    }
+
+    /// The `FontVariations` list a `Style::FontTag` span pushes: `opsz` derived
+    /// from the span's `font-optical-sizing` (inheriting the element's
+    /// setting), then the span's `font-variation-settings` entries — or, when
+    /// the span doesn't set the shorthand, the element's entries, matching CSS
+    /// inheritance of the individual properties.
+    fn font_tag_variations(
+        &self,
+        font_tag: &i_slint_common::styled_text::FontTagStyle,
+    ) -> Vec<parley::style::FontVariation> {
+        let optical_auto = font_tag.font_optical_sizing.unwrap_or_else(|| {
+            self.font_request.as_ref().and_then(|f| f.optical_sizing).unwrap_or(true)
+        });
+        let mut entries: Vec<(SharedString, f32)> = Vec::new();
+        if optical_auto {
+            entries.push((SharedString::from("opsz"), self.pixel_size.get()));
+        }
+        match &font_tag.font_variation_settings {
+            Some(settings) => {
+                for (tag, value) in settings {
+                    let tag = SharedString::from(tag.as_str());
+                    if let Some(existing) = entries.iter_mut().find(|(t, _)| *t == tag) {
+                        existing.1 = *value;
+                    } else {
+                        entries.push((tag, *value));
+                    }
+                }
+            }
+            None => {
+                crate::graphics::merge_variation_pairs(
+                    &mut entries,
+                    self.variation_settings.iter(),
+                );
+            }
+        }
+        parley_variation_list(entries.into_iter())
     }
 }
 
+/// Converts `(tag, value)` user-space pairs into parley `FontVariation`s.
+/// Tags that aren't exactly four printable ASCII bytes are dropped; property
+/// values are validated at compile time, so this only filters axis lists built
+/// through an API binding.
+fn parley_variation_list(
+    entries: impl Iterator<Item = (SharedString, f32)>,
+) -> Vec<parley::style::FontVariation> {
+    entries
+        .filter_map(|(tag, value)| {
+            parley::setting::Tag::parse(tag.as_str())
+                .map(|tag| parley::style::FontVariation::new(tag, value))
+        })
+        .collect()
+}
+
+/// The `FontVariations` axis lists pushed for one paragraph, so renderers can
+/// reconstruct each run's user-space axis settings: parley shapes with
+/// `synthesis.variation_settings()` followed by the list that applies to the
+/// run's text range, and e.g. Skia needs the same merged list to pick the
+/// typeface instance (`normalized_coords` is post-avar and not invertible).
+pub(super) struct ParagraphVariations {
+    /// The list pushed as the paragraph default style.
+    pub default_list: Vec<parley::style::FontVariation>,
+    /// Lists pushed for styled ranges, in push order — the last entry whose
+    /// range covers the run wins, matching parley's range-style resolution.
+    pub ranges: Vec<(Range<usize>, Vec<parley::style::FontVariation>)>,
+}
+
+impl ParagraphVariations {
+    /// The list that applies to `range` — the last pushed covering range's,
+    /// or the default list.
+    pub(super) fn for_range(&self, range: &Range<usize>) -> &[parley::style::FontVariation] {
+        self.ranges
+            .iter()
+            .rev()
+            .find(|(r, _)| r.start <= range.start && r.end >= range.end)
+            .map_or(&self.default_list[..], |(_, list)| list)
+    }
+}
+
+/// Merges a font's synthesis settings with a pushed `FontVariations` list into
+/// the run's user-space axis list, later entries overriding earlier ones with
+/// the same tag. `(axis tag as big-endian u32, value)` pairs — the exact list
+/// the shaper consumed for the run.
+pub fn merged_variation_settings(
+    synthesis: &fontique::Synthesis,
+    pushed: &[parley::style::FontVariation],
+) -> Vec<(u32, f32)> {
+    let mut merged: Vec<(u32, f32)> = synthesis
+        .variation_settings()
+        .map(|(tag, value)| (u32::from_be_bytes(tag.to_bytes()), value))
+        .collect();
+    for variation in pushed {
+        let tag = u32::from_be_bytes(variation.tag.to_bytes());
+        if let Some(existing) = merged.iter_mut().find(|(t, _)| *t == tag) {
+            existing.1 = variation.value;
+        } else {
+            merged.push((tag, variation.value));
+        }
+    }
+    merged
+}
+
+/// A font's synthesis settings followed by the request's pushed axis list —
+/// the same axis settings the shaper applies to the default run style, so the
+/// location metrics compute from (`axes().location()` applies last-wins per
+/// axis and clamps to the fvar ranges itself).
+pub(super) fn location_settings(
+    synthesis: &fontique::Synthesis,
+    font_request: &FontRequest,
+) -> Vec<skrifa::setting::VariationSetting> {
+    let mut settings: Vec<skrifa::setting::VariationSetting> = synthesis
+        .variation_settings()
+        .map(|(tag, value)| {
+            skrifa::setting::VariationSetting::from((skrifa::Tag::new(&tag.to_bytes()), value))
+        })
+        .collect();
+    settings.extend(
+        font_request
+            .shaping_variations(Some(font_request.pixel_size.unwrap_or(DEFAULT_FONT_SIZE).get()))
+            .iter()
+            .map(|(tag, value)| skrifa::setting::VariationSetting::from((tag.as_str(), *value))),
+    );
+    settings
+}
+
 /// The line-height ratio, relative to the font size, that every shaped line gets.
+/// An absolute `FontRequest::line_height` is expressed as a ratio over the
+/// requested font size: parley scales it back up with each span's physical size.
 pub(super) fn line_height_ratio(
     font_ctx: &mut FontContext,
     font_request: &FontRequest,
     line_height_factor: Option<f32>,
 ) -> Option<f32> {
-    let natural_ratio = font_ctx.query_font(font_request)?.natural_line_height_ratio?;
+    if let Some(line_height) = font_request.line_height {
+        let pixel_size = font_request.pixel_size.unwrap_or(DEFAULT_FONT_SIZE);
+        return (pixel_size.get() != 0.0).then(|| line_height.get() / pixel_size.get());
+    }
+    let font = font_ctx.query_font(font_request)?;
+    let face = skrifa::FontRef::from_index(font.font.blob.data(), font.font.index).ok()?;
+    let natural_ratio = if face.axes().is_empty() {
+        font.natural_line_height_ratio?
+    } else {
+        // The requested axis values can change a variable font's vertical metrics (MVAR).
+        let location = face.axes().location(location_settings(&font.font.synthesis, font_request));
+        let metrics = face.metrics(skrifa::instance::Size::unscaled(), &location);
+        let units_per_em = metrics.units_per_em as f32;
+        (units_per_em > 0.0)
+            .then(|| (metrics.ascent - metrics.descent + metrics.leading) / units_per_em)?
+    };
     Some(natural_ratio * line_height_factor.unwrap_or(1.0))
 }
 
@@ -301,6 +550,10 @@ impl TextSource {
             PlainOrStyledText::Styled(text) => crate::styled_text::raw_text_ranges(text).collect(),
         };
         Self { text, ranges, builder, link_color }
+    }
+
+    pub(super) fn matches_font_axes(&self, builder: &LayoutWithoutLineBreaksBuilder) -> bool {
+        self.builder.matches_font_axes(builder)
     }
 
     pub(super) fn line_height_factor(&self) -> Option<f32> {
@@ -369,7 +622,11 @@ struct ParagraphSource<'a> {
 }
 
 impl ParagraphSource<'_> {
-    fn build(&self, source: &TextSource, font_context: &mut FontContext) -> parley::Layout<Brush> {
+    fn build(
+        &self,
+        source: &TextSource,
+        font_context: &mut FontContext,
+    ) -> (parley::Layout<Brush>, ParagraphVariations) {
         let formatting = self.styled.into_iter().flat_map(|styled| styled.formatting.clone());
         let link_color = self.styled.map(|_| source.link_color);
         source.builder.build(font_context, self.text, formatting, link_color)
@@ -398,7 +655,7 @@ pub(super) fn create_text_paragraphs(
 ) -> Vec<TextParagraph> {
     let mut paragraphs =
         source.map_paragraphs(font_context, previous, |font_context, paragraph| {
-            let layout = paragraph.build(source, font_context);
+            let (layout, variations) = paragraph.build(source, font_context);
             let (links, code_ranges) = paragraph
                 .styled
                 .map(|styled| {
@@ -412,8 +669,14 @@ pub(super) fn create_text_paragraphs(
                 })
                 .unwrap_or_default();
             let quote_depth = paragraph.quote_depth();
-            let mut shaped =
-                TextParagraph::new(paragraph.text, paragraph.range, layout, links, code_ranges);
+            let mut shaped = TextParagraph::new(
+                paragraph.text,
+                paragraph.range,
+                layout,
+                links,
+                code_ranges,
+                variations,
+            );
             shaped.quote_depth = quote_depth;
             shaped
         });
@@ -432,7 +695,7 @@ pub(super) fn paragraph_content_widths(
 ) -> Vec<parley::ContentWidths> {
     let quote_step = source.builder.quote_step();
     source.map_paragraphs(font_context, previous, |font_context, paragraph| {
-        let mut widths = paragraph.build(source, font_context).calculate_content_widths();
+        let mut widths = paragraph.build(source, font_context).0.calculate_content_widths();
         let x = (quote_step * paragraph.quote_depth() as f32).get();
         widths.min += x;
         widths.max += x;
@@ -542,6 +805,10 @@ pub(super) struct TextParagraph {
     pub(super) unconstrained_size: Option<PhysicalSize>,
     /// See [`i_slint_common::styled_text::StyledTextParagraph::quote_depth`].
     pub(super) quote_depth: u8,
+    /// The axis lists pushed while shaping: renderers combine
+    /// [`ParagraphVariations::for_range`] with the run's synthesis settings to
+    /// recover the user-space axes the run was shaped at.
+    pub(super) variations: ParagraphVariations,
 }
 
 impl TextParagraph {
@@ -551,6 +818,7 @@ impl TextParagraph {
         layout: parley::Layout<Brush>,
         links: std::vec::Vec<(Range<usize>, std::string::String)>,
         code_ranges: std::vec::Vec<Range<usize>>,
+        variations: ParagraphVariations,
     ) -> Self {
         Self {
             range,
@@ -565,6 +833,7 @@ impl TextParagraph {
             broken_for: None,
             unconstrained_size: None,
             quote_depth: 0,
+            variations,
         }
     }
 

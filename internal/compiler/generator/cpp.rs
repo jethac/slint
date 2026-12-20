@@ -567,6 +567,7 @@ impl CppType for Type {
             }
             Type::Brush => Some("::slint::Brush".into()),
             Type::ArrayOfCoord => Some("::slint::SharedVector<float>".into()),
+            Type::Shape => Some("::slint::Shape".into()),
             Type::ArrayOfU16 => Some("::slint::SharedVector<uint16_t>".into()),
             Type::Easing => Some("::slint::cbindgen_private::EasingCurve".into()),
             Type::StyledText => Some("::slint::StyledText".into()),
@@ -650,11 +651,48 @@ fn remove_parentheses_test() {
     assert_eq!(remove_parentheses("()())("), "()())(");
 }
 
+/// Whether `prop` names a `Property` stored inside a native item (as
+/// opposed to a property declared in .slint).
+fn is_native_item_property(prop: &llr::MemberReference) -> bool {
+    matches!(
+        prop,
+        llr::MemberReference::Relative {
+            local_reference: llr::LocalMemberReference {
+                reference: llr::LocalMemberIndex::Native {
+                    kind: llr::NativeMemberKind::Property,
+                    ..
+                },
+                ..
+            },
+            ..
+        }
+    )
+}
+
+/// `shape` expressions are `slint::Shape` values, but a `shape` property
+/// declared on a native item stores `slint::cbindgen_private::Shape` —
+/// the opaque FFI mirror with an identical `#[repr(C)]` layout, already
+/// punned by the `extern "C"` shape entry points taking `void *`. The
+/// helper does the punning: GCC and Clang reject reinterpret_cast on a
+/// temporary, even to a reference.
+fn cast_to_private_shape(
+    value_expr: &str,
+    prop: &llr::MemberReference,
+    ctx: &EvaluationContext,
+) -> String {
+    if matches!(ctx.property_ty(prop), Type::Shape) && is_native_item_property(prop) {
+        format!("slint::private_api::as_cbindgen_shape({value_expr})")
+    } else {
+        value_expr.into()
+    }
+}
+
 fn property_set_value_code(
     property: &llr::MemberReference,
     value_expr: &str,
     ctx: &EvaluationContext,
 ) -> String {
+    let value_expr = cast_to_private_shape(value_expr, property, ctx);
     let prop = access_member(property, ctx);
     if let Some((animation, map)) = &ctx.property_info(property).animation {
         let mut animation = (*animation).clone();
@@ -778,7 +816,11 @@ fn handle_property_init(
             )
         ));
     } else {
-        let init_expr = compile_expression(&binding_expression.expression.borrow(), ctx);
+        let init_expr = cast_to_private_shape(
+            &compile_expression(&binding_expression.expression.borrow(), ctx),
+            prop,
+            ctx,
+        );
 
         init.push(match binding_expression.kind {
             llr::BindingKind::Constant => format!("{prop_access}.set({init_expr});"),
@@ -1259,6 +1301,8 @@ fn embed_resource(
                 weight,
                 italic,
                 sdf,
+                variations,
+                auto_opsz,
             },
         ) => {
             let family_name_var =
@@ -1324,6 +1368,26 @@ fn embed_resource(
                 }));
             }
 
+            let variations_var =
+                format_smolstr!("slint_embedded_resource_{}_variations", resource_id);
+            let variations_size = variations.len();
+            declarations.push(Declaration::Var(Var {
+                ty: "const slint::cbindgen_private::BitmapFontVariation".into(),
+                name: variations_var.clone(),
+                array_size: Some(variations_size),
+                init: Some(format!(
+                    "{{ {} }}",
+                    variations
+                        .iter()
+                        .map(|v| format!(
+                            "{{ .tag = {}, .value = {}, .default_value = {} }}",
+                            v.tag, v.value, v.default_value
+                        ))
+                        .join(", ")
+                )),
+                ..Default::default()
+            }));
+
             let glyphsets_var =
                 format_smolstr!("slint_embedded_resource_{}_glyphsets", resource_id);
             let glyphsets_size = glyphs.len();
@@ -1358,6 +1422,8 @@ fn embed_resource(
                         .weight = {weight},
                         .italic = {italic},
                         .sdf = {sdf},
+                        .variations = slint::private_api::make_slice({variations_var}, {variations_size}),
+                        .auto_opsz = {auto_opsz},
                 }}"
             );
 
@@ -4975,6 +5041,22 @@ fn compile_expression(expr: &llr::Expression, ctx: &EvaluationContext) -> String
         Expression::EasingCurve(EasingCurve::Spring(a)) => format!(
             "::slint::cbindgen_private::EasingCurve(::slint::cbindgen_private::EasingCurve::Tag::Spring, {a})"
         ),
+        Expression::EasingCurve(EasingCurve::PhysicalSpring(a, b, c)) => format!(
+            "slint::cbindgen_private::EasingCurve(slint::cbindgen_private::EasingCurve::Tag::PhysicalSpring, {a}, {b}, {c})"
+        ),
+        Expression::EasingCurveCtor { variant, args } => {
+            let a = args.iter().map(|a| compile_expression(a, ctx));
+            match variant {
+                crate::expression_types::EasingCurveCtor::CubicBezier => format!(
+                    "slint::cbindgen_private::EasingCurve(slint::cbindgen_private::EasingCurve::Tag::CubicBezier, {})",
+                    a.map(|e| format!("float({e})")).join(", ")
+                ),
+                crate::expression_types::EasingCurveCtor::PhysicalSpring => format!(
+                    "slint::cbindgen_private::EasingCurve(slint::cbindgen_private::EasingCurve::Tag::PhysicalSpring, {})",
+                    a.map(|e| format!("float({e})")).join(", ")
+                ),
+            }
+        }
         // The other curves have no parameters and their C++ Tag matches the variant name.
         Expression::EasingCurve(e) => {
             format!("::slint::cbindgen_private::EasingCurve::Tag::{e:?}")
@@ -5409,6 +5491,44 @@ fn compile_builtin_function_call(
                 ctx.generator_state.global_access
             )
         })(),
+        BuiltinFunction::MaterialColorScheme => (|| {
+            let (seed, variant, spec_version, platform, is_dark, contrast_level) = (
+                a.next().unwrap(),
+                a.next().unwrap(),
+                a.next().unwrap(),
+                a.next().unwrap(),
+                a.next().unwrap(),
+                a.next().unwrap(),
+            );
+            format!(
+                "[&]{{ slint::Color _seed = {seed}; slint::language::MaterialColorScheme _scheme; slint::cbindgen_private::slint_material_color_scheme(&_seed, {variant}, {spec_version}, {platform}, {is_dark}, {contrast_level}, &_scheme); return _scheme; }}()"
+            )
+        })(),
+        BuiltinFunction::MaterialPlatformColorScheme => (|| {
+            let (variant, spec_version, platform, is_dark, contrast_level) = (
+                a.next().unwrap(),
+                a.next().unwrap(),
+                a.next().unwrap(),
+                a.next().unwrap(),
+                a.next().unwrap(),
+            );
+            format!(
+                "[&]{{ auto _root = (*{0}->root_weak.lock()).into_dyn(); slint::language::MaterialColorScheme _scheme; slint::cbindgen_private::slint_material_platform_color_scheme(&_root, {variant}, {spec_version}, {platform}, {is_dark}, {contrast_level}, &_scheme); return _scheme; }}()",
+                ctx.generator_state.global_access
+            )
+        })(),
+        BuiltinFunction::MaterialSeedFromImage => (|| {
+            let image = a.next().unwrap();
+            format!(
+                "[&]{{ slint::Image _img = {image}; slint::Color _col; slint::cbindgen_private::slint_material_seed_from_image(&_img, &_col); return _col; }}()"
+            )
+        })(),
+        BuiltinFunction::PlatformContrastLevel => (|| {
+            format!(
+                "[&]{{ auto _root = (*{0}->root_weak.lock()).into_dyn(); return slint::cbindgen_private::slint_context_contrast_preference(&_root); }}()",
+                ctx.generator_state.global_access
+            )
+        })(),
         BuiltinFunction::SupportsNativeMenuBar => {
             format!("{}.supports_native_menu_bar()", access_window_field(ctx))
         }
@@ -5789,6 +5909,88 @@ fn compile_builtin_function_call(
             let format_string = a.next().unwrap();
             let args = a.next().unwrap();
             format!("::slint::private_api::parse_markdown({}, {})", format_string, args)
+        })(),
+        BuiltinFunction::ShapesEmpty => "::slint::Shape()".into(),
+        BuiltinFunction::ShapesPolygon => (|| {
+            let [v, r] = [a.next().unwrap(), a.next().unwrap()];
+            format!("::slint::shapes::polygon({v}, {r})")
+        })(),
+        BuiltinFunction::ShapesPolygonPerVertex => (|| {
+            let [v, r] = [a.next().unwrap(), a.next().unwrap()];
+            format!("::slint::shapes::polygon_per_vertex({v}, {r})")
+        })(),
+        BuiltinFunction::ShapesRegularPolygon => (|| {
+            let [n, r] = [a.next().unwrap(), a.next().unwrap()];
+            format!("::slint::shapes::regular_polygon(static_cast<int>({n}), {r})")
+        })(),
+        BuiltinFunction::ShapesRegularPolygonPerVertex => (|| {
+            let [n, r] = [a.next().unwrap(), a.next().unwrap()];
+            format!("::slint::shapes::regular_polygon_per_vertex(static_cast<int>({n}), {r})")
+        })(),
+        BuiltinFunction::ShapesRectangle => (|| {
+            let [w, h, r] = [a.next().unwrap(), a.next().unwrap(), a.next().unwrap()];
+            format!("::slint::shapes::rectangle({w}, {h}, {r})")
+        })(),
+        BuiltinFunction::ShapesCircle => (|| {
+            let n = a.next().unwrap();
+            format!("::slint::shapes::circle(static_cast<int>({n}))")
+        })(),
+        BuiltinFunction::ShapesStar => (|| {
+            let [n, ir, r, irnd] =
+                [a.next().unwrap(), a.next().unwrap(), a.next().unwrap(), a.next().unwrap()];
+            format!("::slint::shapes::star(static_cast<int>({n}), {ir}, {r}, {irnd})")
+        })(),
+        BuiltinFunction::ShapesPill => (|| {
+            let [w, h, sm] = [a.next().unwrap(), a.next().unwrap(), a.next().unwrap()];
+            format!("::slint::shapes::pill({w}, {h}, {sm})")
+        })(),
+        BuiltinFunction::ShapesPillStar => (|| {
+            let [n, w, h, ir, r] = [
+                a.next().unwrap(),
+                a.next().unwrap(),
+                a.next().unwrap(),
+                a.next().unwrap(),
+                a.next().unwrap(),
+            ];
+            format!(
+                "::slint::shapes::pill_star(static_cast<int>({n}), {w}, {h}, {ir}, {r})"
+            )
+        })(),
+        BuiltinFunction::ShapesCustom => (|| {
+            let [v, r, reps, center, mirror] = [
+                a.next().unwrap(),
+                a.next().unwrap(),
+                a.next().unwrap(),
+                a.next().unwrap(),
+                a.next().unwrap(),
+            ];
+            format!(
+                "::slint::shapes::custom({v}, {r}, static_cast<int>({reps}), {center}, {mirror})"
+            )
+        })(),
+        BuiltinFunction::ShapesNormalized => (|| {
+            let s = a.next().unwrap();
+            format!("({s}).normalized()")
+        })(),
+        BuiltinFunction::ShapesRotated => (|| {
+            let [s, ang] = [a.next().unwrap(), a.next().unwrap()];
+            format!("({s}).rotated({ang})")
+        })(),
+        BuiltinFunction::ShapesScaled => (|| {
+            let [s, sx, sy] = [a.next().unwrap(), a.next().unwrap(), a.next().unwrap()];
+            format!("({s}).scaled({sx}, {sy})")
+        })(),
+        BuiltinFunction::ShapesTranslated => (|| {
+            let [s, dx, dy] = [a.next().unwrap(), a.next().unwrap(), a.next().unwrap()];
+            format!("({s}).translated({dx}, {dy})")
+        })(),
+        BuiltinFunction::ShapesMorph => (|| {
+            let [from, to, p] = [a.next().unwrap(), a.next().unwrap(), a.next().unwrap()];
+            format!("::slint::shapes::morph({from}, {to}, {p})")
+        })(),
+        BuiltinFunction::ShapesFromPath => (|| {
+            let [d, fr] = [a.next().unwrap(), a.next().unwrap()];
+            format!("::slint::shapes::path({d}, {fr})")
         })(),
         BuiltinFunction::ArrayAny => {
             format!("::slint::private_api::model_any({}, {})", a.next().unwrap(), a.next().unwrap())

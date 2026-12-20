@@ -67,6 +67,8 @@ jobs:
 
     ci:
         needs: [format_fix, lint_typecheck]
+        # The jobs in ci.yaml that need upstream-only secrets gate themselves
+        # on github.repository, so the rest of the matrix can run on forks.
         permissions:
             contents: read
             deployments: write

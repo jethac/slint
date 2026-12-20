@@ -24,11 +24,11 @@ use crate::item_tree::{ItemTreeRc, ItemTreeWeak, ItemVisitorResult};
 #[cfg(feature = "path")]
 use crate::items::Path;
 use crate::items::{
-    BackdropBlur, BoxShadow, Clip, ItemRc, ItemRef, Layer, Opacity, RenderingResult, TextInput,
+    BackdropBlur, BoxShadow, Clip, ElevationShadow, ItemRc, ItemRef, Layer, Opacity,
+    RenderingResult, TextInput,
 };
 use crate::lengths::{
-    ItemTransform, LogicalBorderRadius, LogicalPoint, LogicalPx, LogicalRect, LogicalSize,
-    LogicalVector, ScaleFactor,
+    ItemTransform, LogicalPoint, LogicalPx, LogicalRect, LogicalSize, LogicalVector, ScaleFactor,
 };
 use crate::properties::PropertyTracker;
 use crate::window::WindowAdapter;
@@ -847,13 +847,18 @@ impl<T: ItemRenderer + ItemRendererFeatures> ItemRenderer for PartialRenderer<'_
     forward_rendering_call!(fn draw_path(Path));
     forward_rendering_call!(fn draw_box_shadow(BoxShadow));
     forward_rendering_call!(fn draw_backdrop_blur(BackdropBlur));
+    forward_rendering_call!(fn draw_elevation_shadow(ElevationShadow));
 
     forward_rendering_call!(fn visit_clip(Clip) -> RenderingResult);
     forward_rendering_call!(fn visit_opacity(Opacity) -> RenderingResult);
     forward_rendering_call!(fn visit_layer(Layer) -> RenderingResult);
 
-    fn combine_clip(&mut self, rect: LogicalRect, radius: LogicalBorderRadius) -> bool {
-        self.actual_renderer.combine_clip(rect, radius)
+    fn combine_clip(
+        &mut self,
+        rect: LogicalRect,
+        outline: &crate::graphics::ElementOutline,
+    ) -> bool {
+        self.actual_renderer.combine_clip(rect, outline)
     }
 
     fn get_current_clip(&self) -> LogicalRect {

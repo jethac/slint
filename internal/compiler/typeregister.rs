@@ -289,6 +289,8 @@ impl BuiltinTypes {
                 ("iteration-count", Type::Float32),
                 ("direction", enumeration(&enums.AnimationDirection)),
                 ("easing", Type::Easing),
+                ("initial-velocity", Type::Float32),
+                ("visibility-threshold", Type::Float32),
                 ("delay", Type::Int32),
                 ("enabled", Type::Bool),
                 ("angle-interpolation", enumeration(&enums.AngleInterpolation)),
@@ -364,6 +366,10 @@ const RESERVED_OTHER_PROPERTIES: &[(&str, Type)] = &[
     ("opacity", Type::Float32),
     ("cache-rendering-hint", Type::Bool),
     ("visible", Type::Bool), // ("enabled", Type::Bool),
+    ("shape", Type::Shape),
+    ("elevation", Type::LogicalLength),
+    ("ambient-shadow-color", Type::Color),
+    ("spot-shadow-color", Type::Color),
 ];
 
 pub const RESERVED_DROP_SHADOW_PROPERTIES: &[(&str, Type)] = &[
@@ -372,6 +378,15 @@ pub const RESERVED_DROP_SHADOW_PROPERTIES: &[(&str, Type)] = &[
     ("drop-shadow-blur", Type::LogicalLength),
     ("drop-shadow-spread", Type::LogicalLength),
     ("drop-shadow-color", Type::Color),
+];
+
+/// The element-level properties lowered to an `ElevationShadow` element. They
+/// are also listed in `RESERVED_OTHER_PROPERTIES` so every element accepts
+/// them; this subset is what `lower_shadows` consumes.
+pub const RESERVED_ELEVATION_SHADOW_PROPERTIES: &[(&str, Type)] = &[
+    ("elevation", Type::LogicalLength),
+    ("ambient-shadow-color", Type::Color),
+    ("spot-shadow-color", Type::Color),
 ];
 
 pub const RESERVED_INNER_SHADOW_PROPERTIES: &[(&str, Type)] = &[
@@ -476,6 +491,11 @@ pub fn reserved_properties() -> impl Iterator<Item = (&'static str, Type, Proper
         .chain(std::iter::once((
             "cross-axis-self-alignment",
             Type::Enumeration(BUILTIN.enums.CrossAxisAlignment.clone()),
+            PropertyVisibility::Input,
+        )))
+        .chain(std::iter::once((
+            "shape-fit",
+            Type::Enumeration(BUILTIN.enums.ShapeFit.clone()),
             PropertyVisibility::Input,
         )))
         .chain(IntoIterator::into_iter([
@@ -678,6 +698,7 @@ impl TypeRegister {
         register.insert_type(Type::Easing);
         register.insert_type(Type::Angle);
         register.insert_type(Type::Brush);
+        register.insert_type(Type::Shape);
         register.insert_type(Type::Rem);
         register.insert_type(Type::StyledText);
         register.insert_type(Type::Keys);
@@ -694,7 +715,12 @@ impl TypeRegister {
         register.supported_property_animation_types.insert(Type::PhysicalLength.to_string());
         register.supported_property_animation_types.insert(Type::LogicalLength.to_string());
         register.supported_property_animation_types.insert(Type::Brush.to_string());
+        register.supported_property_animation_types.insert(Type::Shape.to_string());
         register.supported_property_animation_types.insert(Type::Angle.to_string());
+        register.supported_property_animation_types.insert(Type::Percent.to_string());
+        register
+            .supported_property_animation_types
+            .insert(Type::Array(Type::Struct(builtin_structs::FontVariation()).into()).to_string());
 
         macro_rules! register_builtin_structs {
             ($(

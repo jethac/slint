@@ -64,6 +64,7 @@ fn expression_cost(exp: &Expression, ctx: &EvaluationContext) -> isize {
         Expression::Array { .. } => return isize::MAX,
         Expression::Struct { .. } => 1,
         Expression::EasingCurve(_) => 1,
+        Expression::EasingCurveCtor { .. } => 1,
         Expression::MouseCursor(_) => 1,
         Expression::LinearGradient { .. } => ALLOC_COST,
         Expression::RadialGradient { .. } => ALLOC_COST,
@@ -187,6 +188,12 @@ fn builtin_function_cost(function: &BuiltinFunction) -> isize {
         BuiltinFunction::ColorScheme => PROPERTY_ACCESS_COST,
         BuiltinFunction::AccentColor => PROPERTY_ACCESS_COST,
         BuiltinFunction::ReducedMotion => PROPERTY_ACCESS_COST,
+        // Generating a scheme resolves all 48 dynamic colors; seed-from-image runs the
+        // quantizer over the image's pixels. Both are far too heavy to inline.
+        BuiltinFunction::MaterialColorScheme
+        | BuiltinFunction::MaterialPlatformColorScheme
+        | BuiltinFunction::MaterialSeedFromImage => isize::MAX,
+        BuiltinFunction::PlatformContrastLevel => PROPERTY_ACCESS_COST,
         BuiltinFunction::SupportsNativeMenuBar => 10,
         BuiltinFunction::SetupMenuBar => isize::MAX,
         BuiltinFunction::SetupSystemTrayIcon => isize::MAX,
@@ -212,6 +219,25 @@ fn builtin_function_cost(function: &BuiltinFunction) -> isize {
         BuiltinFunction::MacosBringAllWindowsToFront => isize::MAX,
         BuiltinFunction::PathPointAt => isize::MAX,
         BuiltinFunction::PathAngleAt => isize::MAX,
+        // Shape constructors and morphs allocate vectors and run geometry code;
+        // morph additionally measures and feature-matches both polygons.
+        BuiltinFunction::ShapesEmpty
+        | BuiltinFunction::ShapesPolygon
+        | BuiltinFunction::ShapesPolygonPerVertex
+        | BuiltinFunction::ShapesRegularPolygon
+        | BuiltinFunction::ShapesRegularPolygonPerVertex
+        | BuiltinFunction::ShapesRectangle
+        | BuiltinFunction::ShapesCircle
+        | BuiltinFunction::ShapesStar
+        | BuiltinFunction::ShapesPill
+        | BuiltinFunction::ShapesPillStar
+        | BuiltinFunction::ShapesCustom
+        | BuiltinFunction::ShapesNormalized
+        | BuiltinFunction::ShapesRotated
+        | BuiltinFunction::ShapesScaled
+        | BuiltinFunction::ShapesTranslated
+        | BuiltinFunction::ShapesFromPath => ALLOC_COST,
+        BuiltinFunction::ShapesMorph => isize::MAX,
         // Iterating the model and running the closure is unbounded; never inline.
         BuiltinFunction::ArrayAny | BuiltinFunction::ArrayAll | BuiltinFunction::ArrayFindIndex => {
             isize::MAX

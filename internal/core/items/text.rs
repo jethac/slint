@@ -8,11 +8,12 @@ This module contains the builtin text related items.
 When adding an item or a property, it needs to be kept in sync with different place.
 Lookup the [`crate::items`] module documentation.
 */
+use super::FontVariationModel;
 use super::{
-    EventResult, FontMetrics, InputMethodHints, InputType, Item, ItemConsts, ItemRc, ItemRef,
-    KeyEventArg, KeyEventResult, KeyEventType, PointArg, PointerEventButton, RenderingResult,
-    StringArg, TextHorizontalAlignment, TextOverflow, TextStrokeStyle, TextVerticalAlignment,
-    TextWrap, VoidArg,
+    EventResult, FontMetrics, FontOpticalSizing, InputMethodHints, InputType, Item, ItemConsts,
+    ItemRc, ItemRef, KeyEventArg, KeyEventResult, KeyEventType, PointArg, PointerEventButton,
+    RenderingResult, StringArg, TextHorizontalAlignment, TextOverflow, TextStrokeStyle,
+    TextVerticalAlignment, TextWrap, VoidArg,
 };
 use crate::graphics::{Brush, Color, FontRequest};
 use crate::input::{
@@ -25,6 +26,7 @@ use crate::item_rendering::{
 };
 use crate::layout::{LayoutInfo, Orientation};
 use crate::lengths::{LogicalLength, LogicalPoint, LogicalRect, LogicalSize};
+use crate::model::ModelRc;
 use crate::platform::Clipboard;
 #[cfg(feature = "rtti")]
 use crate::rtti::*;
@@ -54,13 +56,20 @@ pub struct ComplexText {
     pub horizontal_alignment: Property<TextHorizontalAlignment>,
     pub vertical_alignment: Property<TextVerticalAlignment>,
     pub max_lines: Property<i32>,
+    pub min_lines: Property<i32>,
 
     pub font_family: Property<SharedString>,
     pub font_italic: Property<bool>,
+    pub font_underline: Property<bool>,
+    pub font_strikeout: Property<bool>,
+    pub font_stretch: Property<f32>,
+    pub font_optical_sizing: Property<FontOpticalSizing>,
+    pub font_variation_settings: Property<FontVariationModel>,
     pub wrap: Property<TextWrap>,
     pub overflow: Property<TextOverflow>,
     pub letter_spacing: Property<LogicalLength>,
     pub line_height_factor: Property<f32>,
+    pub line_height: Property<LogicalLength>,
     pub stroke: Property<Brush>,
     pub stroke_width: Property<LogicalLength>,
     pub stroke_style: Property<TextStrokeStyle>,
@@ -155,6 +164,13 @@ impl Item for ComplexText {
         geometry
     }
 
+    fn boundary_shape(
+        self: core::pin::Pin<&Self>,
+        _geometry: LogicalRect,
+    ) -> crate::graphics::ItemBoundaryShape {
+        Default::default()
+    }
+
     fn clips_children(self: core::pin::Pin<&Self>) -> bool {
         false
     }
@@ -169,14 +185,21 @@ impl ItemConsts for ComplexText {
 
 impl HasFont for ComplexText {
     fn font_request(self: Pin<&Self>, self_rc: &crate::items::ItemRc) -> FontRequest {
-        crate::items::WindowItem::resolved_font_request(
+        let mut request = crate::items::WindowItem::resolved_font_request(
             self_rc,
             self.font_family(),
             self.font_weight(),
             self.font_size(),
             self.letter_spacing(),
+            self.line_height(),
             self.font_italic(),
-        )
+            self.font_stretch(),
+            self.font_optical_sizing(),
+            self.font_variation_settings(),
+        );
+        request.underline = self.font_underline();
+        request.strikeout = self.font_strikeout();
+        request
     }
 }
 
@@ -190,6 +213,10 @@ impl RenderString for ComplexText {
 
     fn max_lines(self: Pin<&Self>) -> i32 {
         Self::FIELD_OFFSETS.max_lines().apply_pin(self).get()
+    }
+
+    fn min_lines(self: Pin<&Self>) -> i32 {
+        Self::FIELD_OFFSETS.min_lines().apply_pin(self).get()
     }
 
     fn stroke(self: Pin<&Self>) -> (Brush, LogicalLength, TextStrokeStyle) {
@@ -247,6 +274,9 @@ pub struct StyledTextItem {
     pub default_color: Property<Brush>,
     pub default_font_size: Property<LogicalLength>,
     pub default_font_family: Property<SharedString>,
+    pub default_font_stretch: Property<f32>,
+    pub default_font_optical_sizing: Property<FontOpticalSizing>,
+    pub default_font_variation_settings: Property<FontVariationModel>,
     pub horizontal_alignment: Property<TextHorizontalAlignment>,
     pub vertical_alignment: Property<TextVerticalAlignment>,
     pub max_lines: Property<i32>,
@@ -389,7 +419,7 @@ impl Item for StyledTextItem {
                 self,
                 self_rc,
                 LogicalSize::from_lengths(self.width(), self.height()),
-                *position * scale_factor,
+                position.cast() * scale_factor,
                 window_adapter.window(),
                 renderer.text_layout_cache(),
             )
@@ -524,6 +554,13 @@ impl Item for StyledTextItem {
         geometry
     }
 
+    fn boundary_shape(
+        self: Pin<&Self>,
+        _geometry: LogicalRect,
+    ) -> crate::graphics::ItemBoundaryShape {
+        Default::default()
+    }
+
     fn clips_children(self: Pin<&Self>) -> bool {
         false
     }
@@ -545,6 +582,10 @@ impl HasFont for StyledTextItem {
             self.default_font_size(),
             Default::default(),
             Default::default(),
+            Default::default(),
+            self.default_font_stretch(),
+            self.default_font_optical_sizing(),
+            self.default_font_variation_settings(),
         )
     }
 }
@@ -830,6 +871,7 @@ pub struct SimpleText {
     pub horizontal_alignment: Property<TextHorizontalAlignment>,
     pub vertical_alignment: Property<TextVerticalAlignment>,
     pub max_lines: Property<i32>,
+    pub min_lines: Property<i32>,
 
     pub cached_rendering_data: CachedRenderingData,
 }
@@ -922,6 +964,13 @@ impl Item for SimpleText {
         geometry
     }
 
+    fn boundary_shape(
+        self: core::pin::Pin<&Self>,
+        _geometry: LogicalRect,
+    ) -> crate::graphics::ItemBoundaryShape {
+        Default::default()
+    }
+
     fn clips_children(self: core::pin::Pin<&Self>) -> bool {
         false
     }
@@ -942,7 +991,11 @@ impl HasFont for SimpleText {
             self.font_weight(),
             self.font_size(),
             LogicalLength::default(),
+            LogicalLength::default(),
             false,
+            0.0,
+            FontOpticalSizing::Inherit,
+            ModelRc::default(),
         )
     }
 }
@@ -954,6 +1007,10 @@ impl RenderString for SimpleText {
 
     fn max_lines(self: Pin<&Self>) -> i32 {
         Self::FIELD_OFFSETS.max_lines().apply_pin(self).get()
+    }
+
+    fn min_lines(self: Pin<&Self>) -> i32 {
+        Self::FIELD_OFFSETS.min_lines().apply_pin(self).get()
     }
 }
 
@@ -1010,6 +1067,36 @@ fn single_line_height(
         }
         _ => None,
     }
+}
+
+/// A per-line height for the `min-lines` clamp, measured by the shared parley
+/// layout — the same engine `text_size` measures with — for backends whose
+/// renderer has no `text_line_height` answer of its own.
+#[cfg(feature = "shared-parley")]
+fn shared_parley_line_height(
+    window_adapter: &Rc<dyn WindowAdapter>,
+    font_request: &crate::graphics::FontRequest,
+    line_height_factor: Option<f32>,
+) -> Option<Coord> {
+    crate::window::WindowInner::from_pub(window_adapter.window())
+        .try_context()
+        .and_then(|ctx| {
+            crate::textlayout::sharedparley::text_line_height(
+                &mut ctx.font_context().borrow_mut(),
+                font_request,
+                line_height_factor,
+            )
+        })
+        .map(|h| h.get())
+}
+
+#[cfg(not(feature = "shared-parley"))]
+fn shared_parley_line_height(
+    _window_adapter: &Rc<dyn WindowAdapter>,
+    _font_request: &crate::graphics::FontRequest,
+    _line_height_factor: Option<f32>,
+) -> Option<Coord> {
+    None
 }
 
 // The compiler's single-cell box layout lowering relies on text and image
@@ -1071,7 +1158,7 @@ fn text_layout_info(
             LayoutInfo { min: min.ceil(), preferred: preferred.ceil(), ..LayoutInfo::default() }
         }
         Orientation::Vertical => {
-            let h = match wrap {
+            let mut h = match wrap {
                 TextWrap::NoWrap => single_line_height(window_adapter, text, self_rc)
                     .unwrap_or_else(|| implicit_size(text, None).height),
                 TextWrap::WordWrap | TextWrap::CharWrap => {
@@ -1084,6 +1171,22 @@ fn text_layout_info(
                 }
             }
             .ceil();
+            if let min_lines @ 1.. = text.min_lines() {
+                let font_request = text.font_request(self_rc);
+                let line_height_factor = text.line_height_factor();
+                let line_height = window_adapter
+                    .renderer()
+                    .text_line_height(font_request.clone(), line_height_factor)
+                    .map(|h| h.get())
+                    .or_else(|| {
+                        shared_parley_line_height(window_adapter, &font_request, line_height_factor)
+                    })
+                    // With no line-height metric at all there is no reliable
+                    // per-line unit (the text's own height is a multiple of it),
+                    // so the minimum can't be applied.
+                    .unwrap_or(0 as Coord);
+                h = h.max(line_height * min_lines as Coord).ceil();
+            }
             LayoutInfo { min: h, preferred: h, ..LayoutInfo::default() }
         }
     }
@@ -1141,6 +1244,9 @@ pub struct TextInput {
     pub font_size: Property<LogicalLength>,
     pub font_weight: Property<i32>,
     pub font_italic: Property<bool>,
+    pub font_stretch: Property<f32>,
+    pub font_optical_sizing: Property<FontOpticalSizing>,
+    pub font_variation_settings: Property<FontVariationModel>,
     pub color: Property<Brush>,
     pub selection_foreground_color: Property<Color>,
     pub selection_background_color: Property<Color>,
@@ -1148,9 +1254,14 @@ pub struct TextInput {
     pub vertical_alignment: Property<TextVerticalAlignment>,
     pub wrap: Property<TextWrap>,
     pub input_type: Property<InputType>,
+    /// The character substituted for every character of a password field's
+    /// text (`input-type: password`). An empty string falls back to
+    /// [`PASSWORD_CHARACTER`].
+    pub password_character: Property<SharedString>,
     pub input_method_hints: Property<InputMethodHints>,
     pub letter_spacing: Property<LogicalLength>,
     pub line_height_factor: Property<f32>,
+    pub line_height: Property<LogicalLength>,
     pub width: Property<LogicalLength>,
     pub height: Property<LogicalLength>,
     pub cursor_position_byte_offset: Property<i32>,
@@ -1702,6 +1813,13 @@ impl Item for TextInput {
         geometry
     }
 
+    fn boundary_shape(
+        self: core::pin::Pin<&Self>,
+        _geometry: LogicalRect,
+    ) -> crate::graphics::ItemBoundaryShape {
+        Default::default()
+    }
+
     fn clips_children(self: core::pin::Pin<&Self>) -> bool {
         false
     }
@@ -1722,7 +1840,11 @@ impl HasFont for TextInput {
             self.font_weight(),
             self.font_size(),
             self.letter_spacing(),
+            self.line_height(),
             self.font_italic(),
+            self.font_stretch(),
+            self.font_optical_sizing(),
+            self.font_variation_settings(),
         )
     }
 }
@@ -1732,7 +1854,11 @@ impl RenderString for TextInput {
         // Deliberately not `visual_representation`, which would size the item off the cursor and
         // the selection too -- see `text_with_preedit`.
         let text = self.text_with_preedit().0;
-        PlainOrStyledText::Plain(if self.is_password() { mask_password(&text) } else { text })
+        PlainOrStyledText::Plain(if self.is_password() {
+            mask_password(&text, self.mask_character())
+        } else {
+            text
+        })
     }
     fn line_height_factor(self: Pin<&Self>) -> Option<f32> {
         resolve_line_height_factor(Self::FIELD_OFFSETS.line_height_factor().apply_pin(self).get())
@@ -1878,39 +2004,55 @@ pub struct TextInputVisualRepresentation {
     pub text_color: Brush,
     /// The color of the blinking cursor
     pub cursor_color: Color,
+    /// The mask character `text` was substituted with — `Some` iff the field
+    /// renders a password.
+    mask_character: Option<char>,
     text_without_password: Option<SharedString>,
 }
 
-/// What the characters of a password field are displayed as. The same everywhere, so that
+/// What the characters of a password field are displayed as when
+/// [`TextInput::password_character`] is empty. The same everywhere, so that
 /// measuring, hit-testing and drawing agree on the shaped text and can share it.
 pub(crate) const PASSWORD_CHARACTER: char = '\u{25cf}';
 
-/// Replaces every character of `text` with [`PASSWORD_CHARACTER`].
-pub(crate) fn mask_password(text: &str) -> SharedString {
-    core::iter::repeat_n(PASSWORD_CHARACTER, text.chars().count()).collect()
+impl TextInput {
+    /// The mask character in effect for this field: the first char of
+    /// `password_character`, or [`PASSWORD_CHARACTER`] when unset.
+    pub(crate) fn mask_character(self: Pin<&Self>) -> char {
+        self.password_character().chars().next().unwrap_or(PASSWORD_CHARACTER)
+    }
+}
+
+/// Replaces every character of `text` with `mask`.
+pub(crate) fn mask_password(text: &str, mask: char) -> SharedString {
+    core::iter::repeat_n(mask, text.chars().count()).collect()
 }
 
 impl TextInputVisualRepresentation {
     /// If the given `TextInput` renders a password, then all characters in this `TextInputVisualRepresentation` are replaced
-    /// with [`PASSWORD_CHARACTER`] and the selection/preedit-ranges/cursor position are adjusted.
+    /// with its mask character ([`TextInput::mask_character`]) and the selection/preedit-ranges/cursor position are adjusted.
     fn apply_password_character_substitution(&mut self, text_input: Pin<&TextInput>) {
         if !text_input.is_password() {
             return;
         }
+        let mask_character = text_input.mask_character();
+        self.mask_character = Some(mask_character);
+        let mask_len = mask_character.len_utf8();
 
         let text = &mut self.text;
         let fixup_range = |r: &mut core::ops::Range<usize>| {
             if !core::ops::Range::is_empty(r) {
-                r.start = text[..r.start].chars().count() * PASSWORD_CHARACTER.len_utf8();
-                r.end = text[..r.end].chars().count() * PASSWORD_CHARACTER.len_utf8();
+                r.start = text[..r.start].chars().count() * mask_len;
+                r.end = text[..r.end].chars().count() * mask_len;
             }
         };
         fixup_range(&mut self.preedit_range);
         fixup_range(&mut self.selection_range);
         if let Some(cursor_pos) = self.cursor_position.as_mut() {
-            *cursor_pos = text[..*cursor_pos].chars().count() * PASSWORD_CHARACTER.len_utf8();
+            *cursor_pos = text[..*cursor_pos].chars().count() * mask_len;
         }
-        self.text_without_password = Some(core::mem::replace(text, mask_password(text)));
+        self.text_without_password =
+            Some(core::mem::replace(text, mask_password(text, mask_character)));
     }
 
     /// Use this function to make a byte offset in the visual text (used for rendering) back to a byte offset in the
@@ -1919,7 +2061,7 @@ impl TextInputVisualRepresentation {
         if let Some(text_without_password) = self.text_without_password.as_ref() {
             text_without_password
                 .char_indices()
-                .nth(byte_offset / PASSWORD_CHARACTER.len_utf8())
+                .nth(byte_offset / self.mask_character.unwrap_or(PASSWORD_CHARACTER).len_utf8())
                 .map_or(text_without_password.len(), |(r, _)| r)
         } else {
             byte_offset
@@ -1930,7 +2072,8 @@ impl TextInputVisualRepresentation {
     /// This is the opposite of `map_byte_offset_from_byte_offset_in_visual_text`.
     pub fn map_byte_offset_from_actual_to_visual_text(&self, byte_offset: usize) -> usize {
         if let Some(text_without_password) = self.text_without_password.as_ref() {
-            text_without_password[..byte_offset].chars().count() * PASSWORD_CHARACTER.len_utf8()
+            text_without_password[..byte_offset].chars().count()
+                * self.mask_character.unwrap_or(PASSWORD_CHARACTER).len_utf8()
         } else {
             byte_offset
         }
@@ -2795,6 +2938,7 @@ impl TextInput {
             text_without_password: None,
             text_color,
             cursor_color,
+            mask_character: None,
         };
         repr.apply_password_character_substitution(self);
         repr

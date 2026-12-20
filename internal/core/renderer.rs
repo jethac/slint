@@ -305,31 +305,30 @@ pub trait RendererSealed {
     /// Example: when a PopupWindow disappears, the region under the popup needs to be redrawn
     fn mark_dirty_region(&self, _region: crate::partial_renderer::DirtyRegion) {}
 
-    #[cfg(all(feature = "std", not(feature = "shared-parley")))] // FIXME: just because of the Error
-    /// This function can be used to register a custom TrueType font with Slint,
-    /// for use with the `font-family` property. The provided slice must be a valid TrueType
-    /// font.
-    fn register_font_from_memory(
-        &self,
-        _data: &'static [u8],
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        Err("This renderer does not support registering custom fonts.".into())
-    }
-
-    #[cfg(all(feature = "std", feature = "shared-parley"))]
     /// This function can be used to register a custom TrueType font with Slint,
     /// for use with the `font-family` property. The provided slice must be a valid TrueType
     /// font.
     ///
-    /// The default implementation registers the font with the shared fontique collection.
+    /// The default implementation registers the font with the shared fontique
+    /// collection (with `shared-parley`); without it, registration is refused.
+    /// `core::error::Error` keeps the method available to `no_std` renderers.
     fn register_font_from_memory(
         &self,
         data: &'static [u8],
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        let ctx = self.slint_context().ok_or("slint platform not initialized")?;
-        ctx.font_context().borrow_mut().register_static_font(data);
-        ctx.mark_fonts_dirty();
-        Ok(())
+    ) -> Result<(), Box<dyn core::error::Error>> {
+        #[cfg(feature = "shared-parley")]
+        let result = {
+            let ctx = self.slint_context().ok_or("slint platform not initialized")?;
+            ctx.font_context().borrow_mut().register_static_font(data);
+            ctx.mark_fonts_dirty();
+            Ok(())
+        };
+        #[cfg(not(feature = "shared-parley"))]
+        let result = {
+            let _ = data;
+            Err("This renderer does not support registering custom fonts.".into())
+        };
+        result
     }
 
     #[cfg(all(feature = "std", not(feature = "shared-parley")))]
@@ -354,9 +353,14 @@ pub trait RendererSealed {
         path: &std::path::Path,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let requested_path = path.canonicalize().unwrap_or_else(|_| path.into());
-        let contents = std::fs::read(requested_path)?;
         let ctx = self.slint_context().ok_or("slint platform not initialized")?;
-        ctx.font_context().borrow_mut().register_fonts(contents.into());
+        let mut font_context = ctx.font_context().borrow_mut();
+        if font_context.is_font_path_registered(&requested_path) {
+            return Ok(());
+        }
+        let contents = std::fs::read(&requested_path)?;
+        font_context.register_font_path(requested_path, contents);
+        drop(font_context);
         ctx.mark_fonts_dirty();
         Ok(())
     }

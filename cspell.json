@@ -16,6 +16,7 @@
         "concat",
         "Consts",
         "desugars",
+        "eotf", // electro-optical transfer function (sRGB decode)
         "evenodd",
         "FBOs", // plural of FBO (frame buffer object)
         "fullscreen",
@@ -30,6 +31,7 @@
         "miri",
         "monomorphized",
         "monomorphizing",
+        "oetf", // opto-electronic transfer function (sRGB encode)
         "peekable",
         "overscroll",
         "overscrolled",
@@ -42,6 +44,7 @@
         "submillisecond",
         "subsec", // std::time::Duration::subsec_nanos
         "subspan",
+        "ulps",
         "uninit",
         "unlocalized",
         "Unlocalized",
@@ -154,6 +157,9 @@
     "embedders",
     "emsdk", // the Emscripten SDK, one of Skia's DEPS entries
     "ERASEBKGND",
+    "eotf", // electro-optical transfer function
+    "equalish",
+    "Equalish",
     "espflash",
     "farlane", // McFarlane looks pascal case to cspell
     "Femto",
@@ -167,12 +173,14 @@
     "gles",
     "Goffart",
     "gradians",
+    "greaterish",
     "grayscale",
     "gridlayout",
     "groupbox",
     "hardlinks",
     "Hausmann",
     "Helvetica",
+    "icosagon",
     "imagefilter",
     "inlines",
     "inout",
@@ -180,6 +188,7 @@
     "keyline",
     "knip",
     "layouting",
+    "lessish",
     "libpython",
     "libfuzzer",
     "linebreak",
@@ -197,6 +206,7 @@
     "miscompilation",
     "miscompiled",
     "miscompiles",
+    "Millis",
     "MSVC",
     "muda",
     "napi",
@@ -235,6 +245,7 @@
     "SANDBOXING",
     "scrollview",
     "SDK",
+    "SETTINGCHANGE", // WM_SETTINGCHANGE
     "seti",
     "sharedparley",
     "sixtyfps",
@@ -244,6 +255,10 @@
     "slintdocs",
     "slintpad",
     "spdx",
+    "appbars",
+    "hhea",
+    "lerps",
+    "overscroll",
     "spinbox",
     "Srgb",
     "streetsidesoftware",
@@ -266,6 +281,9 @@
     "uefi",
     "uncompiled",
     "Unshiftable",
+    "unassembled",
+    "unkey",
+    "unkeyed",
     "underdamped",
     "unerase",
     "unmapping",
@@ -410,14 +428,18 @@
     "ui-libraries/material/docs/public/fonts/Inter-LICENSE.txt",
     ".cspell/slint-project-words.txt",
     ".cspell/slint-project-words-audit.tsv",
+    "tests/shapes/src/androidx/**",
+    "tests/shapes/golden/**",
     "tools/figma-inspector/fixtures/**",
     "tools/figma-inspector/src/ui/syntax-assets/**",
     "**/*.gltf",
+    "**/gradlew",
     "**/*.po",
     "**/*.pot",
     "**/*.svg",
     "target/**",
-    "**/node_modules/**"
+    "**/node_modules/**",
+    "ui-libraries/material/parity/compose/vendor/**"
   ],
   "overrides": [
     {
@@ -427,6 +449,59 @@
     {
       "filename": "demos/food-processor/ui/images/ingredients/generation.json",
       "words": ["imagegen"]
+    },
+    {
+      "filename": "ui-libraries/material/parity/**",
+      "words": [
+        "aliyun",
+        "argbs",
+        "Dparity",
+        "gradlew",
+        "JPMS",
+        "jvmargs",
+        "kotlinx",
+        "layoutlib",
+        "lightdark",
+        "llvmpipe",
+        "materialkolor",
+        "replayable",
+        "unhint",
+        "xfail",
+        "mdpi",
+        "Pparity",
+        "robolectric",
+        "Robolectric",
+        "FFFFCFEF",
+        "FFFFL",
+        "SIGABRT",
+        "surfaceless",
+        "xdpi",
+        "XHIGH",
+        "ydpi"
+      ]
+    },
+    {
+      "filename": "tests/screenshots/**",
+      "words": [
+        "attribs",
+        "cpath",
+        "dasharray",
+        "khronos",
+        "layoutlib",
+        "llvmpipe",
+        "rasterizers",
+        "surfaceless",
+        "Surfaceless",
+        "SURFACELESS",
+        "unhint",
+        "xfail"
+      ]
+    },
+    {
+      "filename": "tests/driver/**",
+      "words": [
+        "xfail"
+      ]
     },
     {
       "filename": "tools/figma-inspector/**",

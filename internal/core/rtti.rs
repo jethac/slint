@@ -60,10 +60,12 @@ macro_rules! declare_ValueType {
             crate::items::MenuEntry,
             crate::items::DropEvent,
             crate::model::ModelRc<crate::items::MenuEntry>,
+            crate::model::ModelRc<crate::items::FontVariation>,
             crate::styled_text::StyledText,
             crate::input::Keys,
             crate::data_transfer::DataTransfer,
             crate::cursor::MouseCursorInner,
+            crate::graphics::Shape,
             $(crate::items::$Name,)*
         ];
     };

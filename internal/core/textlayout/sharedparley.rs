@@ -37,6 +37,9 @@ pub struct FontContext {
     /// `(ptr, len)` of each `&'static [u8]` already handed to fontique, so repeat
     /// `register_static_font` calls for the same embedded font are skipped.
     registered_static_fonts: HashSet<(usize, usize)>,
+    /// Canonical paths already handed to fontique, so repeat `register_font_path` calls for the
+    /// same file are skipped: each registration retains the font's bytes for the context's lifetime.
+    registered_font_paths: HashSet<std::path::PathBuf>,
     /// See [`Self::query_font`].
     resolved_fonts: HashMap<FontQueryKey, Option<ResolvedFont>>,
     /// Bumped by [`Self::fonts_changed`].
@@ -49,6 +52,8 @@ struct FontQueryKey {
     family: Option<crate::SharedString>,
     weight: Option<i32>,
     italic: bool,
+    /// `FontRequest::stretch` as bits, since `f32` isn't `Eq`.
+    stretch: Option<u32>,
 }
 
 /// What [`FontContext::query_font`] memoizes per font request.
@@ -90,6 +95,7 @@ impl FontContext {
             inner,
             registered_static_fonts: HashSet::default(),
             font_generation: 0,
+            registered_font_paths: HashSet::default(),
             resolved_fonts: HashMap::default(),
         }
     }
@@ -104,6 +110,7 @@ impl FontContext {
             family: request.family.clone(),
             weight: request.weight,
             italic: request.italic,
+            stretch: request.stretch.map(f32::to_bits),
         };
         let inner = &mut self.inner;
         self.resolved_fonts
@@ -137,10 +144,23 @@ impl FontContext {
         }
     }
 
+    /// Register `data` under `path`, skipping the call entirely when the path
+    /// was registered before.
+    pub fn register_font_path(&mut self, path: std::path::PathBuf, data: Vec<u8>) {
+        if self.registered_font_paths.insert(path) {
+            self.register_fonts(data.into());
+        }
+    }
+
+    pub fn is_font_path_registered(&self, path: &std::path::Path) -> bool {
+        self.registered_font_paths.contains(path)
+    }
+
     /// Forgets everything registered with and resolved from the previous `collection`.
     /// Call after replacing it.
     pub fn clear_registered_static_fonts(&mut self) {
         self.registered_static_fonts.clear();
+        self.registered_font_paths.clear();
         self.resolved_fonts.clear();
     }
 
@@ -169,6 +189,7 @@ mod tests;
 
 pub use cache::TextLayoutCache;
 pub use draw::{GlyphRenderer, RectangleBorder};
+pub use shaping::merged_variation_settings;
 
 use cache::cached_paragraphs;
 use layout::{Layout, LayoutOptions, layout};
@@ -243,6 +264,7 @@ fn shape_cached<'a>(
         text_wrap,
         layout_builder.line_height_factor,
         text.measures_width_only(),
+        layout_builder,
         window,
         ctx.font_context(),
         // Get the font context inside the closure, so that the cache entry depends on the
@@ -337,7 +359,7 @@ pub fn draw_text(
 
                 item_renderer.combine_clip(
                     LogicalRect::new(LogicalPoint::default(), size),
-                    LogicalBorderRadius::zero(),
+                    &crate::graphics::ElementOutline::Rectangle(LogicalBorderRadius::zero()),
                 )
             } else {
                 true
@@ -569,7 +591,7 @@ pub fn draw_text_input(
 
             let render = item_renderer.combine_clip(
                 LogicalRect::new(LogicalPoint::default(), size),
-                LogicalBorderRadius::zero(),
+                &crate::graphics::ElementOutline::Rectangle(LogicalBorderRadius::zero()),
             );
 
             if render {
@@ -760,7 +782,7 @@ pub fn char_size(
 
     let pixel_size = font_request.pixel_size.unwrap_or(DEFAULT_FONT_SIZE);
 
-    let location = variation_location(&face, font);
+    let location = face.axes().location(shaping::location_settings(&font.synthesis, font_request));
 
     let glyph_metrics = skrifa::metrics::GlyphMetrics::new(
         &face,
@@ -804,7 +826,7 @@ pub fn font_metrics(
     let font = &font.font;
 
     let face = skrifa::FontRef::from_index(font.blob.data(), font.index).unwrap();
-    let location = variation_location(&face, font);
+    let location = face.axes().location(shaping::location_settings(&font.synthesis, &font_request));
     let metrics = face.metrics(skrifa::instance::Size::unscaled(), &location);
 
     let units_per_em = metrics.units_per_em as f32;

@@ -1,6 +1,7 @@
 // Copyright © SixtyFPS GmbH <info@slint.dev>
 // SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-4.0
 
+use super::flickable::data_ringbuffer::VelocityRingBuffer;
 use super::{
     EventResult, FocusReasonArg, Item, ItemConsts, ItemRc, ItemRendererRef, KeyEventArg,
     PointerEvent, PointerEventArg, PointerEventButton, PointerEventKind, PointerScrollEvent,
@@ -12,7 +13,7 @@ use crate::input::{
     InternalKeyEvent, KeyEventResult, KeyEventType, Keys, MouseEvent,
 };
 use crate::item_rendering::CachedRenderingData;
-use crate::items::{ItemTreeVTable, MouseCursorInner};
+use crate::items::{ItemTreeVTable, MouseCursorInner, ShapeFit};
 use crate::layout::{LayoutInfo, Orientation};
 use crate::lengths::{LogicalLength, LogicalPoint, LogicalRect, LogicalSize, PointLengths};
 use crate::once_box::OnceBox;
@@ -23,7 +24,7 @@ use crate::window::{WindowAdapter, WindowInner};
 use crate::{Callback, Coord, Property};
 use alloc::{rc::Rc, vec::Vec};
 use const_field_offset::FieldOffsets;
-use core::cell::Cell;
+use core::cell::{Cell, RefCell};
 use core::pin::Pin;
 use i_slint_core_macros::*;
 use vtable::{VRcMapped, VWeakMapped};
@@ -51,6 +52,11 @@ pub struct TouchArea {
     pub moved: Callback<VoidArg>,
     pub pointer_event: Callback<PointerEventArg>,
     pub scroll_event: Callback<PointerScrollEventArg, EventResult>,
+    /// The area's outline: when set, hit-testing (`clicked`, `has_hover`, …)
+    /// is bounded by the shape instead of the element's rectangle.
+    pub shape: Property<crate::graphics::Shape>,
+    /// How the `shape` maps into the element's bounds.
+    pub shape_fit: Property<ShapeFit>,
     /// FIXME: remove this
     pub cached_rendering_data: CachedRenderingData,
     /// true when we are currently grabbing the mouse
@@ -269,6 +275,17 @@ impl Item for TouchArea {
         geometry
     }
 
+    fn boundary_shape(
+        self: core::pin::Pin<&Self>,
+        _geometry: LogicalRect,
+    ) -> crate::graphics::ItemBoundaryShape {
+        crate::graphics::ItemBoundaryShape {
+            shape: self.shape(),
+            fit: self.shape_fit(),
+            radius: Default::default(),
+        }
+    }
+
     fn clips_children(self: core::pin::Pin<&Self>) -> bool {
         false
     }
@@ -410,6 +427,13 @@ impl Item for WindowMoveArea {
         geometry
     }
 
+    fn boundary_shape(
+        self: core::pin::Pin<&Self>,
+        _geometry: LogicalRect,
+    ) -> crate::graphics::ItemBoundaryShape {
+        Default::default()
+    }
+
     fn clips_children(self: core::pin::Pin<&Self>) -> bool {
         false
     }
@@ -510,6 +534,13 @@ impl Item for KeyBinding {
         geometry: crate::lengths::LogicalRect,
     ) -> crate::lengths::LogicalRect {
         geometry
+    }
+
+    fn boundary_shape(
+        self: core::pin::Pin<&Self>,
+        _geometry: LogicalRect,
+    ) -> crate::graphics::ItemBoundaryShape {
+        Default::default()
     }
 
     fn clips_children(self: core::pin::Pin<&Self>) -> bool {
@@ -790,6 +821,13 @@ impl Item for FocusScope {
         geometry
     }
 
+    fn boundary_shape(
+        self: core::pin::Pin<&Self>,
+        _geometry: LogicalRect,
+    ) -> crate::graphics::ItemBoundaryShape {
+        Default::default()
+    }
+
     fn clips_children(self: core::pin::Pin<&Self>) -> bool {
         false
     }
@@ -819,10 +857,19 @@ pub struct SwipeGestureHandler {
     pub pressed_position: Property<LogicalPosition>,
     pub current_position: Property<LogicalPosition>,
     pub swiping: Property<bool>,
+    /// Written with the pointer velocity (logical px/sec) when a swipe gesture is released,
+    /// before `swiped` fires. Read in `.slint` as `release-velocity`, e.g. to seed
+    /// `animate` `initial-velocity`.
+    pub release_velocity: Property<LogicalPosition>,
 
-    // true when the cursor is pressed down and we haven't cancelled yet for another reason
-    pressed: Cell<bool>,
-    // capture_events: Cell<bool>,
+    /// `true` while the pointer is held down on the gesture area and the gesture
+    /// has not been cancelled, regardless of whether the swipe was recognized yet.
+    pub pressed: Property<bool>,
+    // internal mirror of `pressed` for reads that must not register a dependency
+    pressed_flag: Cell<bool>,
+    // the pointer position of the previous move event, for the velocity ring buffer
+    last_position: Cell<LogicalPoint>,
+    velocity_rb: OnceBox<SwipeVelocityData>,
     /// FIXME: remove this
     pub cached_rendering_data: CachedRenderingData,
 }
@@ -846,11 +893,11 @@ impl Item for SwipeGestureHandler {
         self: Pin<&Self>,
         event: &MouseEvent,
         _window_adapter: &Rc<dyn WindowAdapter>,
-        _self_rc: &ItemRc,
+        self_rc: &ItemRc,
         _: &mut MouseCursorInner,
     ) -> InputEventFilterResult {
         if !self.enabled() {
-            if self.pressed.get() {
+            if self.pressed_flag.get() {
                 self.cancel();
             }
             return InputEventFilterResult::ForwardAndIgnore;
@@ -862,7 +909,13 @@ impl Item for SwipeGestureHandler {
                     .pressed_position()
                     .apply_pin(self)
                     .set(crate::lengths::logical_position_to_api(*position));
-                self.pressed.set(true);
+                Self::FIELD_OFFSETS.pressed().apply_pin(self).set(true);
+                self.pressed_flag.set(true);
+                // The velocity ring buffer tracks window coordinates: an item
+                // that itself moves with the pointer (a dragged sheet, a
+                // scrolling strip) still reports the pointer's real velocity.
+                self.last_position.set(self_rc.map_to_window(*position));
+                *self.velocity_rb().borrow_mut() = VelocityRingBuffer::default();
                 InputEventFilterResult::DelayForwarding(
                     super::flickable::FORWARD_DELAY.as_millis() as _
                 )
@@ -875,18 +928,30 @@ impl Item for SwipeGestureHandler {
                 if self.swiping() {
                     InputEventFilterResult::Intercept
                 } else {
-                    self.pressed.set(false);
+                    Self::FIELD_OFFSETS.pressed().apply_pin(self).set(false);
+                    self.pressed_flag.set(false);
                     InputEventFilterResult::ForwardEvent
                 }
             }
             MouseEvent::Moved { position, .. } => {
                 if self.swiping() {
                     InputEventFilterResult::Intercept
-                } else if !self.pressed.get() {
+                } else if !self.pressed_flag.get() {
                     InputEventFilterResult::ForwardEvent
                 } else if self.is_over_threshold(position) {
                     InputEventFilterResult::Intercept
                 } else {
+                    // This move is forwarded to the children and never reaches
+                    // `input_event`, but it still belongs in the velocity ring
+                    // buffer: a flick that crosses the threshold in a single
+                    // jump needs the pre-threshold samples to measure a
+                    // release velocity.
+                    let window_position = self_rc.map_to_window(*position);
+                    self.velocity_rb().borrow_mut().push(
+                        crate::animations::current_tick(),
+                        window_position - self.last_position.get(),
+                    );
+                    self.last_position.set(window_position);
                     InputEventFilterResult::ForwardAndInterceptGrab
                 }
             }
@@ -908,7 +973,7 @@ impl Item for SwipeGestureHandler {
         self: Pin<&Self>,
         event: &MouseEvent,
         _window_adapter: &Rc<dyn WindowAdapter>,
-        _self_rc: &ItemRc,
+        self_rc: &ItemRc,
         _: &mut MouseCursorInner,
     ) -> InputEventResult {
         match event {
@@ -918,12 +983,32 @@ impl Item for SwipeGestureHandler {
                 InputEventResult::EventIgnored
             }
             MouseEvent::Released { position, .. } => {
-                if !self.pressed.get() && !self.swiping() {
+                if !self.pressed_flag.get() && !self.swiping() {
                     return InputEventResult::EventIgnored;
                 }
                 self.current_position.set(crate::lengths::logical_position_to_api(*position));
-                self.pressed.set(false);
+                Self::FIELD_OFFSETS.pressed().apply_pin(self).set(false);
+                self.pressed_flag.set(false);
                 if self.swiping() {
+                    // Same staleness rule as `Flickable.release_velocity`: the
+                    // mean velocity only counts when the last move sample is
+                    // younger than `MAX_DURATION`.
+                    let release_velocity = self
+                        .velocity_rb()
+                        .borrow()
+                        .last_time()
+                        .filter(|last_time| {
+                            crate::animations::current_tick().duration_since(*last_time)
+                                < super::flickable::MAX_DURATION
+                        })
+                        .map(|_| self.velocity_rb().borrow().mean_velocity())
+                        .unwrap_or_default();
+                    Self::FIELD_OFFSETS.release_velocity().apply_pin(self).set(
+                        crate::api::LogicalPosition::new(
+                            release_velocity.x as f32,
+                            release_velocity.y as f32,
+                        ),
+                    );
                     Self::FIELD_OFFSETS.swiping().apply_pin(self).set(false);
                     Self::FIELD_OFFSETS.swiped().apply_pin(self).call(&());
                     InputEventResult::EventAccepted
@@ -932,10 +1017,16 @@ impl Item for SwipeGestureHandler {
                 }
             }
             MouseEvent::Moved { position, .. } => {
-                if !self.pressed.get() {
+                if !self.pressed_flag.get() {
                     return InputEventResult::EventAccepted;
                 }
                 self.current_position.set(crate::lengths::logical_position_to_api(*position));
+                let window_position = self_rc.map_to_window(*position);
+                self.velocity_rb().borrow_mut().push(
+                    crate::animations::current_tick(),
+                    window_position - self.last_position.get(),
+                );
+                self.last_position.set(window_position);
                 let mut swiping = self.swiping();
                 if !swiping && self.is_over_threshold(position) {
                     Self::FIELD_OFFSETS.swiping().apply_pin(self).set(true);
@@ -998,6 +1089,13 @@ impl Item for SwipeGestureHandler {
         geometry
     }
 
+    fn boundary_shape(
+        self: core::pin::Pin<&Self>,
+        _geometry: LogicalRect,
+    ) -> crate::graphics::ItemBoundaryShape {
+        Default::default()
+    }
+
     fn clips_children(self: core::pin::Pin<&Self>) -> bool {
         false
     }
@@ -1009,11 +1107,17 @@ impl ItemConsts for SwipeGestureHandler {
 }
 
 impl SwipeGestureHandler {
+    fn velocity_rb(&self) -> &RefCell<VelocityRingBuffer<5>> {
+        &self.velocity_rb.get_or_init(Default::default).velocity_rb
+    }
+
     pub fn cancel(self: Pin<&Self>) {
-        if !self.pressed.replace(false) {
+        *self.velocity_rb().borrow_mut() = VelocityRingBuffer::default();
+        if !self.pressed_flag.replace(false) {
             debug_assert!(!self.swiping());
             return;
         }
+        Self::FIELD_OFFSETS.pressed().apply_pin(self).set(false);
         if self.swiping() {
             Self::FIELD_OFFSETS.swiping().apply_pin(self).set(false);
             Self::FIELD_OFFSETS.cancelled().apply_pin(self).call(&());
@@ -1030,6 +1134,12 @@ impl SwipeGestureHandler {
             || (self.handle_swipe_left() && dx < -threshold && dx < -dy.abs() / 2 as Coord)
             || (self.handle_swipe_right() && dx > threshold && dx > dy.abs() / 2 as Coord)
     }
+}
+
+/// The velocity ring buffer of a [`SwipeGestureHandler`], allocated on first use.
+#[derive(Default)]
+pub struct SwipeVelocityData {
+    velocity_rb: RefCell<VelocityRingBuffer<5>>,
 }
 
 /// The implementation of the `ScaleRotateGestureHandler` element.
@@ -1224,6 +1334,13 @@ impl Item for ScaleRotateGestureHandler {
     ) -> LogicalRect {
         geometry.size = LogicalSize::zero();
         geometry
+    }
+
+    fn boundary_shape(
+        self: core::pin::Pin<&Self>,
+        _geometry: LogicalRect,
+    ) -> crate::graphics::ItemBoundaryShape {
+        Default::default()
     }
 
     fn clips_children(self: core::pin::Pin<&Self>) -> bool {

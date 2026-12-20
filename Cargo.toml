@@ -21,6 +21,8 @@ members = [
   'api/python/slint',
   'api/wasm-interpreter',
   'helper_crates/const-field-offset',
+  'helper_crates/material-color-utils',
+  'helper_crates/rounded-polygon',
   'helper_crates/vtable',
   'helper_crates/vtable/macro',
   'internal/backends/winit',
@@ -107,6 +109,8 @@ slint-interpreter = { version = "=1.20.0", path = "internal/interpreter", defaul
 slint-macros = { version = "=1.20.0", path = "api/rs/macros", default-features = false }
 
 vtable = { version = "0.5.2", path = "helper_crates/vtable" }
+material-color-utils = { version = "=0.1.0", path = "helper_crates/material-color-utils", default-features = false }
+rounded-polygon = { version = "=0.1.0", path = "helper_crates/rounded-polygon", default-features = false }
 
 by_address = { version = "1.0.4" }
 bytemuck = { version = "1.13.1" }
@@ -157,7 +161,7 @@ tr = { version = "0.1", default-features = false }
 fontique = { version = "0.14.0" }
 # Pinned to match parley's version
 read-fonts = { version = "0.47" }
-skrifa = { version = "0.50" }
+skrifa = { version = "0.50", default-features = false }
 windows = { version = "0.62" }
 windows-core = { version = "0.62.0" }
 lyon_path = { version = "1.0", default-features = false }

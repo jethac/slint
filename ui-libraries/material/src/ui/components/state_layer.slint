@@ -3,33 +3,87 @@
 
 import { MaterialAnimations } from "../styling/material_animations.slint";
 import { MaterialPalette } from "../styling/material_palette.slint";
-import { ToolTip } from "./tooltip.slint";
+import { MaterialFocusIndicator, MaterialFocusRing } from "../styling/generated/material_state_tokens.slint";
+import { MaterialCornerShape } from "../styling/generated/material_shape_tokens.slint";
+import { TooltipContent } from "./tooltip.slint";
 import { MaterialWindowAdapter } from "./material_window.slint";
+
+/// `MaterialCornerRadii` lives in its own file: `elevation.slint` needs it and
+/// `state_layer.slint` imports `tooltip.slint` for `TooltipContent`, so keeping
+/// it here would import-cycle `tooltip → elevation → state_layer → tooltip`.
+/// Re-exported here to keep the existing import path working.
+import { MaterialCornerRadii } from "./material_corner_radii.slint";
+export { MaterialCornerRadii }
 
 export component Ripple {
     in property <length> border_radius;
+    /// Per-corner radii; used instead of `border_radius` when `shaped_corners`.
+    in property <MaterialCornerRadii> corners;
+    in property <bool> shaped_corners;
     in property <length> pressed_x;
     in property <length> pressed_y;
     in property <color> color;
     in property <bool> clip_ripple: true;
 
-    Rectangle {
-        border_radius: root.border_radius;
-        clip: root.clip_ripple;
+    // MaterialShapes live in the normalized (0,0)-(1,1) space; see Elevation.
+    shape-fit: ShapeFit.normalized;
 
-        ripple := Rectangle {
-            x: root.pressed_x  - self.width / 2;
-            y: root.pressed_y  - self.height / 2;
+    // Unbounded ink for inline surfaces (e.g. icon buttons): the circle is
+    // meant to paint past the element bounds.
+    if !root.clip_ripple : Rectangle {
+        x: root.pressed_x  - self.width / 2;
+        y: root.pressed_y  - self.height / 2;
+        height: self.width;
+        border_radius: self.width / 2;
+        opacity: MaterialPalette.state_layer_opacity_press;
+        background: root.color;
+        // The target stays a live binding: `init` runs before the element's
+        // final layout, so a one-time width assignment would freeze the
+        // circle at whatever size the element had mid-layout.
+        property <bool> created;
+        width: self.created ? root.width * 2 * 1.4142 : 0px;
+
+        init => {
+            self.created = true;
+        }
+
+        animate width { duration: MaterialAnimations.ripple_duration; easing: MaterialAnimations.ripple_easing; }
+    }
+
+    // Bounded overlay: a circle expanding from the press point until it
+    // covers the whole element, clipped to the component's shape.
+    if root.clip_ripple : Rectangle {
+        clip: true;
+        border_radius: root.border_radius;
+        border-top-left-radius: root.shaped_corners ? root.corners.top_left : root.border_radius;
+        border-top-right-radius: root.shaped_corners ? root.corners.top_right : root.border_radius;
+        border-bottom-right-radius: root.shaped_corners ? root.corners.bottom_right : root.border_radius;
+        border-bottom-left-radius: root.shaped_corners ? root.corners.bottom_left : root.border_radius;
+        shape: root.shape;
+        shape-fit: root.shape-fit;
+
+        ink := Rectangle {
+            x: root.pressed_x - self.width / 2;
+            y: root.pressed_y - self.height / 2;
             height: self.width;
             border_radius: self.width / 2;
             opacity: MaterialPalette.state_layer_opacity_press;
             background: root.color;
+            // The settled circle covers the element: diameter = twice the
+            // distance from the press point to the farthest corner. The
+            // target stays a live binding: `init` runs before the element's
+            // final layout, so a one-time width assignment would freeze the
+            // circle at whatever size the element had mid-layout.
+            property <float> dx: Math.max(root.pressed_x / 1px, (root.width - root.pressed_x) / 1px);
+            property <float> dy: Math.max(root.pressed_y / 1px, (root.height - root.pressed_y) / 1px);
+            property <bool> created;
+            width: self.created ? Math.sqrt(dx * dx + dy * dy) * 2px : 0px;
 
             init => {
-                self.width =  root.width * 2 * 1.4142;
+                self.created = true;
             }
 
-            animate width { duration: MaterialAnimations.ripple_duration; easing: MaterialAnimations.ripple_easing; }
+            animate width { enabled: !MaterialPalette.reduced-motion; duration: MaterialAnimations.ripple_duration; easing: MaterialAnimations.ripple_easing; }
         }
     }
 }
@@ -37,11 +91,24 @@ export component Ripple {
 export component StateLayer {
     in property <color> background;
     in property <length> border_radius;
+    /// Per-corner radii; used instead of `border_radius` when `shaped_corners`.
+    in property <MaterialCornerRadii> corners;
+    in property <bool> shaped_corners;
     in property <bool> display_background: true;
     in property <bool> enabled;
     in property <bool> pressed;
     in property <bool> has_focus;
     in property <bool> has_hover;
+    /// A live `DragInteraction` — the `ripple` indication's drag overlay
+    /// (`enableDragIndication`, `StateTokens.DraggedStateLayerOpacity`).
+    in property <bool> dragged;
+    /// When true, focus is communicated by a `FocusRing` the caller draws
+    /// and the opacity layer is skipped — the `InsetRing` ripple theme
+    /// upstream (`RippleThemeConfiguration.Focus.InsetRing`).
+    in property <bool> focus_ring;
+
+    // MaterialShapes live in the normalized (0,0)-(1,1) space; see Elevation.
+    shape-fit: ShapeFit.normalized;
 
     property <float> state_layer_opacity;
 
@@ -49,37 +116,138 @@ export component StateLayer {
         opacity: root.state_layer_opacity;
         background: root.background;
         border_radius: root.border_radius;
+        border-top-left-radius: root.shaped_corners ? root.corners.top_left : root.border_radius;
+        border-top-right-radius: root.shaped_corners ? root.corners.top_right : root.border_radius;
+        border-bottom-right-radius: root.shaped_corners ? root.corners.bottom_right : root.border_radius;
+        border-bottom-left-radius: root.shaped_corners ? root.corners.bottom_left : root.border_radius;
+        shape: root.shape;
+        shape-fit: root.shape-fit;
     }
 
     Rectangle {
         clip: true;
         border_radius: root.border_radius;
+        border-top-left-radius: root.shaped_corners ? root.corners.top_left : root.border_radius;
+        border-top-right-radius: root.shaped_corners ? root.corners.top_right : root.border_radius;
+        border-bottom-right-radius: root.shaped_corners ? root.corners.bottom_right : root.border_radius;
+        border-bottom-left-radius: root.shaped_corners ? root.corners.bottom_left : root.border_radius;
+        shape: root.shape;
+        shape-fit: root.shape-fit;
 
         @children
     }
 
+    // First matching state wins: `pressed` is deliberately first so an active
+    // press suppresses the focus/hover overlay — the Ripple already paints
+    // the pressed overlay, so the state layer contributes nothing while
+    // pressed (matching Compose, where the ripple *is* the pressed layer).
     states [
+        pressed when root.enabled && root.pressed : {
+            root.state_layer_opacity: 0;
+        }
         disabled when !root.enabled && root.display_background : {
             root.state_layer_opacity: MaterialPalette.state_layer_opacity_focus;
         }
-        focus when root.enabled && root.has_focus : {
+        focus when root.enabled && root.has_focus && !root.focus_ring : {
             root.state_layer_opacity: MaterialPalette.state_layer_opacity_focus;
         }
-        pressed when root.enabled && root.pressed : {
-            root.state_layer_opacity: MaterialPalette.state_layer_opacity_press;
+        drag when root.enabled && root.dragged : {
+            root.state_layer_opacity: MaterialPalette.state_layer_opacity_drag;
         }
         hover when root.enabled && root.has_hover && !MaterialWindowAdapter.disable_hover : {
             root.state_layer_opacity: MaterialPalette.state_layer_opacity_hover;
         }
     ]
 
-    animate state_layer_opacity { duration: MaterialAnimations.opacity_duration; easing: MaterialAnimations.opacity_easing; }
+    animate state_layer_opacity { enabled: !MaterialPalette.reduced-motion; duration: MaterialAnimations.opacity_duration; easing: MaterialAnimations.opacity_easing; }
+}
+
+/// The M3 inset focus ring (`RippleThemeConfiguration.Focus.InsetRing`):
+/// two strokes drawn just inside the component's outline — an outer
+/// `secondary` stroke flush to the edge and a thicker `on_secondary` stroke
+/// one `inner_stroke_inset` behind it. `border_radius` follows the
+/// component's current shape, so the ring morphs with it mid-animation.
+/// This is a decoration only — place it over the container, after the state
+/// layer, and show it while the component has keyboard focus.
+export component FocusRing {
+    in property <length> border_radius;
+    /// Per-corner radii of the element's live shape (px). When set, each
+    /// stroke draws a per-corner rounded outline — the shape inset by the
+    /// stroke's own inset, i.e. each radius reduced by it — instead of the
+    /// uniform `border_radius`. `full` resolves to `min(w,h)/2` per stroke,
+    /// like the tokens' `MaterialCornerShape` contract.
+    in property <MaterialCornerShape> corner_radii;
+    /// Per-corner radii; used instead of `border_radius` when `shaped_corners`.
+    in property <MaterialCornerRadii> corners;
+    in property <bool> shaped_corners;
+    property <MaterialFocusRing> ring: MaterialFocusIndicator.ring;
+    property <bool> has_radii: root.corner_radii.full || root.corner_radii.top_left > 0px ||
+        root.corner_radii.top_right > 0px || root.corner_radii.bottom_right > 0px ||
+        root.corner_radii.bottom_left > 0px;
+
+    // One stroke's rounded-corner outline at its own bounds: `CornerBasedShape`
+    // inset by `inset` reduces each corner radius by exactly that amount.
+    pure function stroke_shape(w: length, h: length, inset: length) -> shape {
+        Shapes.rectangle(w / 1px, h / 1px,
+            [{radius: root.stroke_radius(root.corner_radii.top_left, w, h, inset) / 1px, smoothing: 0},
+             {radius: root.stroke_radius(root.corner_radii.top_right, w, h, inset) / 1px, smoothing: 0},
+             {radius: root.stroke_radius(root.corner_radii.bottom_right, w, h, inset) / 1px, smoothing: 0},
+             {radius: root.stroke_radius(root.corner_radii.bottom_left, w, h, inset) / 1px, smoothing: 0}])
+    }
+    pure function stroke_radius(r: length, w: length, h: length, inset: length) -> length {
+        Math.max(0px, (root.corner_radii.full ? Math.min(w, h) / 2 : r) - inset)
+    }
+    // An unset `shape` so the strokes fall back to `border_radius` when no
+    // per-corner radii are set.
+    property <shape> no_shape;
+
+    // Upstream `BorderLogic` insets each stroke from the element edge by its
+    // own inset and draws the inner stroke first: the inner band covers
+    // `inner_stroke_inset..+inner_stroke_width` and the outer
+    // `outer_stroke_inset..+outer_stroke_width` on top of it.
+    inner := Rectangle {
+        property <length> inset: root.ring.inner_stroke_inset;
+        x: inset;
+        y: inset;
+        width: parent.width - 2 * inset;
+        height: parent.height - 2 * inset;
+        background: transparent;
+        border_width: root.ring.inner_stroke_width;
+        border_radius: max(0px, root.border_radius - inset);
+        border-top-left-radius: max(0px, (root.shaped_corners ? root.corners.top_left : root.border_radius) - inset);
+        border-top-right-radius: max(0px, (root.shaped_corners ? root.corners.top_right : root.border_radius) - inset);
+        border-bottom-right-radius: max(0px, (root.shaped_corners ? root.corners.bottom_right : root.border_radius) - inset);
+        border-bottom-left-radius: max(0px, (root.shaped_corners ? root.corners.bottom_left : root.border_radius) - inset);
+        border_color: MaterialPalette.on_secondary;
+        shape: root.has_radii ? root.stroke_shape(self.width, self.height, inset) : root.no_shape;
+        shape-fit: ShapeFit.fill;
+    }
+
+    Rectangle {
+        property <length> inset: root.ring.outer_stroke_inset;
+        x: inset;
+        y: inset;
+        width: parent.width - 2 * inset;
+        height: parent.height - 2 * inset;
+        background: transparent;
+        border_width: root.ring.outer_stroke_width;
+        border_radius: max(0px, root.border_radius - inset);
+        border-top-left-radius: max(0px, (root.shaped_corners ? root.corners.top_left : root.border_radius) - inset);
+        border-top-right-radius: max(0px, (root.shaped_corners ? root.corners.top_right : root.border_radius) - inset);
+        border-bottom-right-radius: max(0px, (root.shaped_corners ? root.corners.bottom_right : root.border_radius) - inset);
+        border-bottom-left-radius: max(0px, (root.shaped_corners ? root.corners.bottom_left : root.border_radius) - inset);
+        border_color: MaterialPalette.secondary;
+        shape: root.has_radii ? root.stroke_shape(self.width, self.height, inset) : root.no_shape;
+        shape-fit: ShapeFit.fill;
+    }
 }
 
 export component FocusTouchArea inherits TouchArea {
     out property <bool> has_focus <=> focus_scope.has_focus;
     out property <bool> enter_pressed;
     in property <string> tooltip;
+    /// Deprecated: the upstream position provider places the tooltip — this
+    /// offset is no longer consumed.
     in property <length> tooltip_offset;
 
     callback key_pressed(KeyEvent) -> EventResult;
@@ -122,41 +290,147 @@ export component FocusTouchArea inherits TouchArea {
     @children
 
 
-    if root.tooltip != "" && root.has_hover && !MaterialWindowAdapter.disable_hover && !root.pressed : ToolTip {
-        y: root.tooltip_offset;
-        text: root.tooltip;
+    // `BasicTooltipBox` upstream: hover enter shows the tooltip, keyboard
+    // focus does too; the provider centers it above the anchor with a below
+    // fallback (Tooltip.kt / BasicTooltip.kt @23327507).
+    if root.tooltip != "" && (root.has_hover || root.has_focus) && !MaterialWindowAdapter.disable_hover && !root.pressed : TooltipContent {
+        anchor_abs_x: root.absolute-position.x;
+        anchor_abs_y: root.absolute-position.y;
+        anchor_width: root.width;
+        anchor_height: root.height;
+        plain_text: root.tooltip;
     }
 }
 
 export component StateLayerArea inherits FocusTouchArea {
     in property <color> color;
     in property <length> border_radius;
+    /// Per-corner radii for the visuals; used instead of `border_radius`
+    /// when `shaped_corners`.
+    in property <MaterialCornerRadii> corners;
+    in property <bool> shaped_corners;
+    /// Per-corner hit shape — the resting corners while `corners` animates.
+    /// Only consulted when `shaped_corners`.
+    in property <MaterialCornerRadii> hit_corners;
     in property <bool> transparent_background;
     in property <bool> display_background: true;
     in property <bool> clip_ripple: true;
+    /// See `StateLayer.focus_ring`.
+    in property <bool> focus_ring;
+    /// Uniform corner radius used for the hit test. Upstream clips the
+    /// component to its shape, so presses and hovers in the corner dead
+    /// zones outside the shape never reach it; `0` keeps the plain
+    /// rectangle behavior for unshaped surfaces.
+    in property <length> hit_radius: 0px;
+    /// Whether the current press landed inside the hit shape. Reset on the
+    /// next `down` event; keyboard activation is always inside.
+    out property <bool> pointer_inside: true;
+    /// Test hook: drive the hover/press state layers without pointer input —
+    /// a single pointer cannot hold several widgets in a state at once,
+    /// while upstream's per-widget `InteractionSource` can.
+    in property <bool> simulate_hover;
+    in property <bool> simulate_press;
+    /// A hoisted `DragInteraction` — see `StateLayer.dragged`.
+    in property <bool> dragged;
+    /// `pressed` limited to pointer-downs that started inside the shape.
+    out property <bool> effective_pressed: (root.pressed && root.pointer_inside) || root.enter_pressed || root.simulate_press;
+    /// `has_hover` limited to pointer positions inside the shape.
+    out property <bool> effective_hover: (root.has_hover && root.point_inside(root.mouse_x, root.mouse_y)) || root.simulate_hover;
+
+    // MaterialShapes live in the normalized (0,0)-(1,1) space; see Elevation.
+    // This binds TouchArea's own `shape-fit`, so shape hit-testing matches
+    // the rendered outline.
+    shape-fit: ShapeFit.normalized;
 
     property <bool> popup_open;
-    property <bool> has_h: root.mouse-x > 0 && root.mouse-x < root.width && root.mouse-y > 0 && root.mouse-y < root.height;
 
-    if !root.enabled || (root.enabled && (root.has_focus || root.pressed || root.enter_pressed || root.has_hover)) : StateLayer {
+    /// Hit test against the uniform-radius rounded rect this component is
+    /// clipped to: a point inside the bounds is dead only when it falls in a
+    /// corner zone outside the corner circle.
+    public pure function point_inside(x: length, y: length) -> bool {
+        if root.shaped_corners {
+            return root.point_inside_corners(x, y);
+        }
+        let r = Math.min(root.hit_radius, Math.min(root.width, root.height) / 2);
+        if r <= 0px {
+            return true;
+        }
+        if (x >= r && x <= root.width - r) || (y >= r && y <= root.height - r) {
+            return true;
+        }
+        let cx = x < r ? r : root.width - r;
+        let cy = y < r ? r : root.height - r;
+        let dx = x - cx;
+        let dy = y - cy;
+        return dx * dx + dy * dy <= r * r;
+    }
+
+    /// The per-corner variant of `point_inside`: each corner zone gets its
+    /// own radius, capped at half the shorter side like the uniform path.
+    pure function point_inside_corners(x: length, y: length) -> bool {
+        let half = Math.min(root.width, root.height) / 2;
+        let tl = Math.min(root.hit_corners.top_left, half);
+        let tr = Math.min(root.hit_corners.top_right, half);
+        let br = Math.min(root.hit_corners.bottom_right, half);
+        let bl = Math.min(root.hit_corners.bottom_left, half);
+        if x < tl && y < tl {
+            let dx = x - tl;
+            let dy = y - tl;
+            return dx * dx + dy * dy <= tl * tl;
+        }
+        if x > root.width - tr && y < tr {
+            let dx = x - (root.width - tr);
+            let dy = y - tr;
+            return dx * dx + dy * dy <= tr * tr;
+        }
+        if x > root.width - br && y > root.height - br {
+            let dx = x - (root.width - br);
+            let dy = y - (root.height - br);
+            return dx * dx + dy * dy <= br * br;
+        }
+        if x < bl && y > root.height - bl {
+            let dx = x - bl;
+            let dy = y - (root.height - bl);
+            return dx * dx + dy * dy <= bl * bl;
+        }
+        true
+    }
+
+    pointer-event(event) => {
+        if event.kind == PointerEventKind.down {
+            root.pointer_inside = root.point_inside(root.pressed_x, root.pressed_y);
+        }
+    }
+
+    if !root.enabled || (root.enabled && (root.has_focus || root.effective_pressed || root.effective_hover || root.dragged)) : StateLayer {
         width: 100%;
         height: 100%;
         background: root.transparent_background ? transparent : root.color;
         border_radius: root.border_radius;
+        corners: root.corners;
+        shaped_corners: root.shaped_corners;
+        shape: root.shape;
+        shape-fit: root.shape-fit;
         enabled: root.enabled;
-        pressed: root.pressed || root.enter_pressed;
+        pressed: root.effective_pressed;
         has_focus: root.has_focus;
-        has_hover: root.has_hover;
+        has_hover: root.effective_hover;
+        dragged: root.dragged;
         display_background: root.display_background;
+        focus_ring: root.focus_ring;
     }
 
     // ripple
-    if root.enabled && (root.pressed || root.enter_pressed) : Ripple {
+    if root.enabled && root.effective_pressed : Ripple {
         pressed_x: root.pressed_x;
         pressed_y: root.pressed_y;
         width: 100%;
         height: 100%;
         border_radius: root.border_radius;
+        corners: root.corners;
+        shaped_corners: root.shaped_corners;
+        shape: root.shape;
+        shape-fit: root.shape-fit;
         color: root.color;
         clip_ripple: root.clip_ripple;
     }

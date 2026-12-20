@@ -1713,7 +1713,16 @@ pub(crate) fn handle_mouse_grab(
     window_adapter: &Rc<dyn WindowAdapter>,
     mouse_input_state: &mut MouseInputState,
 ) -> MouseGrabResult {
-    if !mouse_input_state.grabbed || mouse_input_state.item_stack.is_empty() {
+    // While a `DelayForwarding` press is parked, later events from the same
+    // pointer still belong to that press's stack: an interested filter may
+    // claim them even when the pointer has already left the item's geometry
+    // — a swipe that crosses the item's bounds before its distance threshold
+    // must still reach the handler.
+    let parked = !mouse_input_state.grabbed
+        && mouse_input_state.delayed.as_ref().is_some_and(|press| {
+            press.original_event.touch_finger_id() == mouse_event.touch_finger_id()
+        });
+    if mouse_input_state.item_stack.is_empty() || (!mouse_input_state.grabbed && !parked) {
         return MouseGrabResult { event: Some(mouse_event.clone()), accepted: false };
     };
 
@@ -1773,6 +1782,18 @@ pub(crate) fn handle_mouse_grab(
         return MouseGrabResult { event: Some(mouse_event.clone()), accepted: false };
     }
 
+    // A parked stack claims the event only through an interception; anything
+    // else continues to hit-test dispatch so children still see their taps.
+    if !mouse_input_state.grabbed && !intercept {
+        return MouseGrabResult { event: Some(mouse_event.clone()), accepted: false };
+    }
+    if intercept {
+        // The interceptor claimed the gesture: drop the press parked for the
+        // children it would otherwise reach out of time.
+        mouse_input_state.delayed = None;
+        mouse_input_state.send_delayed_exit_events(window_adapter);
+    }
+
     let grabber = mouse_input_state.top_item().unwrap();
     let input_result = grabber.borrow().as_ref().input_event(
         &event,
@@ -1781,7 +1802,10 @@ pub(crate) fn handle_mouse_grab(
         &mut mouse_input_state.cursor,
     );
     match input_result {
-        InputEventResult::GrabMouse => MouseGrabResult { event: None, accepted: true },
+        InputEventResult::GrabMouse => {
+            mouse_input_state.grabbed = true;
+            MouseGrabResult { event: None, accepted: true }
+        }
         InputEventResult::StartDrag => {
             mouse_input_state.grabbed = false;
             let drag_area_item = grabber.downcast::<crate::items::DragArea>().unwrap();
@@ -1839,8 +1863,7 @@ pub(crate) fn send_exit_events(
     let mut clipped = false;
     for (idx, it) in old_input_state.item_stack.iter().enumerate() {
         let Some(item) = it.0.upgrade() else { break };
-        let g = item.geometry();
-        let contains = pos.is_some_and(|p| g.contains(p));
+        let contains = pos.is_some_and(|p| item.hit_test(p));
         pos = pos.and_then(|p| item.map_to_children(p, supports_transformations));
         if !contains || clipped {
             if item.borrow().as_ref().clips_children() {
@@ -2124,7 +2147,7 @@ fn send_mouse_event_to_item(
         }
     }
 
-    let filter_result = if mouse_event.position().is_some_and(|p| geom.contains(p))
+    let filter_result = if mouse_event.position().is_some_and(|p| item_rc.hit_test(p))
         || item.as_ref().clips_children()
     {
         item.as_ref().input_event_filter_before_children(

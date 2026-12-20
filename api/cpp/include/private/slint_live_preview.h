@@ -157,6 +157,17 @@ inline slint::cbindgen_private::Edges from_slint_value(const slint::interpreter:
     };
 }
 
+inline slint::interpreter::Value into_slint_value(const cbindgen_private::EasingCurve &val)
+{
+    return slint::interpreter::Value(val);
+}
+
+inline cbindgen_private::EasingCurve from_slint_value(const slint::interpreter::Value &val,
+                                                      const cbindgen_private::EasingCurve *)
+{
+    return val.to_easing_curve().value_or(cbindgen_private::EasingCurve {});
+}
+
 class LiveReloadingComponent
 {
     const cbindgen_private::LiveReloadingComponentInner *inner;
@@ -292,6 +303,21 @@ public:
     {
         if (auto *p = cbindgen_private::slint_interpreter_value_to_keys(value.inner)) {
             return *p;
+        }
+        return {};
+    }
+    static slint::interpreter::Value value_from_shape(const slint::Shape &shape)
+    {
+        // `cbindgen_private::Shape` is opaque here (the C++ API's `slint::Shape`
+        // is hand-written), but the FFI struct and the hand-written one share
+        // the same `#[repr(C)]` layout.
+        return slint::interpreter::Value(cbindgen_private::slint_interpreter_value_new_shape(
+                reinterpret_cast<const cbindgen_private::Shape *>(&shape)));
+    }
+    static slint::Shape shape_from_value(const slint::interpreter::Value &value)
+    {
+        if (auto *p = cbindgen_private::slint_interpreter_value_to_shape(value.inner)) {
+            return *reinterpret_cast<const slint::Shape *>(p);
         }
         return {};
     }
@@ -563,6 +589,14 @@ inline slint::StyledText from_slint_value(const slint::interpreter::Value &val,
                                           const slint::StyledText *)
 {
     return private_api::live_preview::LiveReloadingComponent::styled_text_from_value(val);
+}
+inline slint::interpreter::Value into_slint_value(const slint::Shape &val)
+{
+    return private_api::live_preview::LiveReloadingComponent::value_from_shape(val);
+}
+inline slint::Shape from_slint_value(const slint::interpreter::Value &val, const slint::Shape *)
+{
+    return private_api::live_preview::LiveReloadingComponent::shape_from_value(val);
 }
 } // namespace slint
 

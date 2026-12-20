@@ -1,0 +1,1223 @@
+{
+  "AlertDialog": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint components: Dialog, AlertDialogContent; parity cases: alert-dialog, alert-dialog-no-icon, alert-dialog-stacked, alert-dialog-dark, alert-dialog-action-hover, alert-dialog-action-press, alert-dialog-action-focus, negative-alert-dialog-{corner,container,padding,actions}",
+    "status": "done"
+  },
+  "AppBarColumn": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: AppBarColumn; tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "AppBarOverflowIndicator": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: AppBarOverflowIndicator (via AppBarRow/AppBarColumn overflow); tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "AppBarRow": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: AppBarRow; tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "AppBarWithSearch": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5)",
+    "notes": "slint component: AppBarWithSearch; tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "AssistChip": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: AssistChip; tokens: generated component tokens; springs via active motion scheme",
+    "status": "done"
+  },
+  "Badge": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: Badge",
+    "status": "done"
+  },
+  "BadgedBox": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: BadgedBox",
+    "status": "done"
+  },
+  "BasicAlertDialog": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: BasicAlertDialog; parity case: basic-alert-dialog",
+    "status": "done"
+  },
+  "BottomAppBar": {
+    "issues": [
+      10,
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: BottomAppBar; deprecated per #11 \u2014 replaced by FlexibleBottomAppBar (the docked toolbar); scroll-state plumbing (release-velocity settle, accumulated contentOffset) updated to the pinned ExitAlwaysScrollBehavior",
+    "status": "partial"
+  },
+  "BottomSheet": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: BottomSheet; tokens: SheetBottomTokens, DragHandleTokens; springs via active motion scheme; release velocity via SwipeGestureHandler",
+    "status": "partial"
+  },
+  "BottomSheetScaffold": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: BottomSheetScaffold; tokens: SheetBottomTokens, DragHandleTokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "Button": {
+    "issues": [
+      9
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: FilledButton",
+    "status": "partial"
+  },
+  "ButtonGroup": {
+    "issues": [
+      10
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "connected variants: slint components ConnectedButtonGroup, ConnectedButton, VerticalConnectedButtonGroup; standard variant: slint component ButtonGroup (#10); parity cases: connected-button-groups, connected-button-morph, connected-button-press-morph, negative-connected-button-group, button-group, button-group-weights, button-group-overflow, button-group-toggle, button-group-press, button-group-press-morph, negative-button-group-spacing, negative-button-group-weight",
+    "status": "partial"  },
+  "Card": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: ElevatedCard/FilledCard/OutlinedCard",
+    "status": "done"
+  },
+  "CenterAlignedTopAppBar": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: CenterAlignedTopAppBar; tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "CheckableDropdownMenuItem": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: MenuItemContent (item-kind: checkable) in MenuInner/PopupMenu; tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "Checkbox": {
+    "issues": [
+      11
+    ],
+    "needs": "shapes (#6)",
+    "notes": "slint component: CheckBox; tokens: generated component tokens; flag-off CheckboxImpl geometry and check-path morph (androidx/androidx@23327507f7fc, material3 1.5.0-alpha18); springs via active motion scheme",
+    "status": "done"
+  },
+  "CircularProgressIndicator": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: CircularProgressIndicator; indeterminate deprecated, replacement: LoadingIndicator",
+    "status": "done"
+  },
+  "CircularWavyProgressIndicator": {
+    "issues": [
+      6,
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "",
+    "status": "missing"
+  },
+  "ContainedLoadingIndicator": {
+    "issues": [
+      5,
+      6,
+      10
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: ContainedLoadingIndicator; parity scenes: loading-indicator-states (xfail on femtovg, #53 concave-fill AA fringe), loading-indicator-motion (xfail, #27-class launch jitter)",
+    "status": "partial"
+  },
+  "DatePicker": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: DatePicker; parity cases: date_picker, date_picker_dark, date_picker_disabled, date_picker_empty, date_picker_input, negative-date-picker-{container,corner,selected-day}",
+    "status": "done"
+  },
+  "DatePickerDialog": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint components: DatePickerDialog, DatePickerDialogContent; host of the date_picker* parity cases",
+    "status": "done"
+  },
+  "DateRangePicker": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: DateRangePicker; parity cases: date_picker_range, date_picker_range_partial, date_picker_range_input, negative-date-picker-range-band",
+    "status": "done"
+  },
+  "DismissibleDrawerSheet": {
+    "issues": [
+      11,
+      12
+    ],
+    "needs": "adaptive (#12)",
+    "notes": "",
+    "status": "missing"
+  },
+  "DismissibleNavigationDrawer": {
+    "issues": [
+      12
+    ],
+    "needs": "adaptive (#12)",
+    "notes": "slint component: ModalDrawer",
+    "status": "partial"
+  },
+  "Divider": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: Divider (deprecated alias for HorizontalDivider)",
+    "status": "done"
+  },
+  "DockedSearchBar": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5)",
+    "notes": "deprecated at pin; covered by SearchBar expanded-state API; tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "DropdownMenu": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: PopupMenu/MenuInner (flat items); tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "DropdownMenuGroup": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: MenuGroupContent (MenuGroup model); tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "DropdownMenuItem": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: MenuItemContent (MenuItem struct); tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "DropdownMenuItemLegacy": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "deprecated at pin; covered by MenuItemContent (item-kind: standard); tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "DropdownMenuPopup": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: MenuPopupContent (grouped items with gaps); tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "ElevatedAssistChip": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: ElevatedAssistChip; tokens: generated component tokens; springs via active motion scheme",
+    "status": "done"
+  },
+  "ElevatedButton": {
+    "issues": [
+      9
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: ElevatedButton",
+    "status": "partial"
+  },
+  "ElevatedCard": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: ElevatedCard",
+    "status": "done"
+  },
+  "ElevatedFilterChip": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: ElevatedFilterChip; tokens: generated component tokens; springs via active motion scheme",
+    "status": "done"
+  },
+  "ElevatedSuggestionChip": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: ElevatedSuggestionChip; tokens: generated component tokens; springs via active motion scheme",
+    "status": "done"
+  },
+  "ElevatedToggleButton": {
+    "issues": [
+      9
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "",
+    "status": "missing"
+  },
+  "ExpandedDockedSearchBar": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5)",
+    "notes": "slint component: ExpandedDockedSearchBar; tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "ExpandedDockedSearchBarWithGap": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5)",
+    "notes": "slint component: ExpandedDockedSearchBarWithGap; tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "ExpandedFullScreenContainedSearchBar": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5)",
+    "notes": "slint component: ExpandedFullScreenContainedSearchBar; tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "ExpandedFullScreenSearchBar": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5)",
+    "notes": "slint component: ExpandedFullScreenSearchBar; tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "ExposedDropdownMenuBox": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: DropDownMenu + PopupMenu exposed/match-anchor-width; tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "ExposedDropdownMenuBoxScope": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: DropDownMenu (menuAnchor role folded into the component); tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "ExtendedFloatingActionButton": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: ExtendedFloatingActionButton; tokens: generated component tokens; springs via active motion scheme",
+    "status": "done"
+  },
+  "FilledIconButton": {
+    "issues": [
+      9
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: FilledIconButton",
+    "status": "partial"
+  },
+  "FilledIconToggleButton": {
+    "issues": [
+      9
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "",
+    "status": "missing"
+  },
+  "FilledTonalButton": {
+    "issues": [
+      9
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: TonalButton",
+    "status": "partial"
+  },
+  "FilledTonalIconButton": {
+    "issues": [
+      9
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: TonalIconButton",
+    "status": "partial"
+  },
+  "FilledTonalIconToggleButton": {
+    "issues": [
+      9
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "",
+    "status": "missing"
+  },
+  "FilledTonalToggleButton": {
+    "issues": [
+      9
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "",
+    "status": "missing"
+  },
+  "FilterChip": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: FilterChip; tokens: generated component tokens; springs via active motion scheme",
+    "status": "done"
+  },
+  "FlexibleBottomAppBar": {
+    "issues": [
+      10,
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: FlexibleBottomAppBar \u2014 the docked toolbar; tokens: DockedToolbarTokens; drag area + BottomAppBarScrollState (release-velocity settle, accumulated contentOffset); `minimumInteractiveBalancedPadding` has no Slint mechanism \u2014 touch-target expansion controlled by `touch-target`",
+    "status": "partial"
+  },
+  "FloatingActionButton": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: FloatingActionButton; tokens: generated component tokens; springs via active motion scheme",
+    "status": "done"
+  },
+  "FloatingActionButtonMenu": {
+    "issues": [
+      5,
+      10
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: FloatingActionButtonMenu",
+    "status": "partial"
+  },
+  "FloatingActionButtonMenuScope": {
+    "issues": [
+      10
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: FloatingActionButtonMenuItem (scope members of FloatingActionButtonMenu)",
+    "status": "partial"
+  },
+  "HorizontalCenteredHeroCarousel": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "",
+    "status": "missing"
+  },
+  "HorizontalDivider": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: HorizontalDivider; tokens: generated component tokens",
+    "status": "done"
+  },
+  "HorizontalFloatingToolbar": {
+    "issues": [
+      10
+    ],
+    "needs": "adaptive (#12)",
+    "notes": "slint component: HorizontalFloatingToolbar; tokens: FloatingToolbarTokens; plain + with-FAB variants, standard/vibrant, fast-spatial expand/collapse spring + exit-always scroll behavior with drag area; with-FAB content does not scroll (upstream .horizontalScroll); no RTL \u2014 start/end are LTR-true",
+    "status": "partial"
+  },
+  "HorizontalMultiBrowseCarousel": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "",
+    "status": "missing"
+  },
+  "HorizontalUncontainedCarousel": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "",
+    "status": "missing"
+  },
+  "Icon": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: Icon",
+    "status": "done"
+  },
+  "IconButton": {
+    "issues": [
+      9
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: IconButton",
+    "status": "partial"
+  },
+  "IconToggleButton": {
+    "issues": [
+      9
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "",
+    "status": "missing"
+  },
+  "InputChip": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: InputChip; tokens: generated component tokens; springs via active motion scheme",
+    "status": "done"
+  },
+  "LargeExtendedFloatingActionButton": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: ExtendedFloatingActionButton; tokens: generated component tokens; springs via active motion scheme",
+    "status": "done"
+  },
+  "LargeFlexibleTopAppBar": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: LargeFlexibleTopAppBar; tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "LargeFloatingActionButton": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: FloatingActionButton; tokens: generated component tokens; springs via active motion scheme",
+    "status": "done"
+  },
+  "LargeTopAppBar": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: LargeTopAppBar; tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "LeadingIconTab": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5)",
+    "notes": "slint component: leading-icon items on TabBar/SecondaryTabBar (TabItemTemplate leading layout); tokens: generated component tokens",
+    "status": "done"
+  },
+  "LinearProgressIndicator": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: LinearProgressIndicator",
+    "status": "done"
+  },
+  "LinearWavyProgressIndicator": {
+    "issues": [
+      6,
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "",
+    "status": "missing"
+  },
+  "ListItem": {
+    "issues": [
+      11
+    ],
+    "needs": "shapes (#6)",
+    "notes": "slint component: ListTile — interactive/selectable/checkable, interactive shape morph",
+    "status": "done"
+  },
+  "LoadingIndicator": {
+    "issues": [
+      5,
+      6,
+      10
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: LoadingIndicator; parity scenes: loading-indicator-states (xfail on femtovg, #53 concave-fill AA fringe), loading-indicator-motion (xfail, #27-class launch jitter)",
+    "status": "partial"
+  },
+  "MediumExtendedFloatingActionButton": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: ExtendedFloatingActionButton; tokens: generated component tokens; springs via active motion scheme",
+    "status": "done"
+  },
+  "MediumFlexibleTopAppBar": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: MediumFlexibleTopAppBar; tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "MediumFloatingActionButton": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: FloatingActionButton; tokens: generated component tokens; springs via active motion scheme",
+    "status": "done"
+  },
+  "MediumTopAppBar": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: MediumTopAppBar; tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "ModalBottomSheet": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: ModalBottomSheet (reworked: anchored states, springs, scrim spec); tokens: SheetBottomTokens, DragHandleTokens",
+    "status": "partial"
+  },
+  "ModalDrawerSheet": {
+    "issues": [
+      12
+    ],
+    "needs": "adaptive (#12)",
+    "notes": "slint component: ModalDrawer",
+    "status": "partial"
+  },
+  "ModalNavigationDrawer": {
+    "issues": [
+      12
+    ],
+    "needs": "adaptive (#12)",
+    "notes": "slint component: ModalNavigationDrawer",
+    "status": "partial"
+  },
+  "ModalWideNavigationRail": {
+    "issues": [
+      11,
+      12
+    ],
+    "needs": "adaptive (#12)",
+    "notes": "slint component: ModalWideNavigationRail; tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "Modifier": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "",
+    "status": "missing"
+  },
+  "MultiChoiceSegmentedButtonRow": {
+    "issues": [
+      10
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "Expressive mapping -> ConnectedButtonGroup; slint SegmentedButton deprecated",
+    "status": "partial"
+  },
+  "MultiChoiceSegmentedButtonRowScope": {
+    "issues": [
+      10
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "Expressive mapping -> ConnectedButtonGroup; slint SegmentedButton deprecated",
+    "status": "partial"
+  },
+  "NavigationBar": {
+    "issues": [
+      11,
+      12
+    ],
+    "needs": "adaptive (#12)",
+    "notes": "slint component: NavigationBar; tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "NavigationDrawerItem": {
+    "issues": [
+      12
+    ],
+    "needs": "adaptive (#12)",
+    "notes": "slint component: NavigationItemTemplate",
+    "status": "partial"
+  },
+  "NavigationRail": {
+    "issues": [
+      11,
+      12
+    ],
+    "needs": "adaptive (#12)",
+    "notes": "slint component: NavigationRail; tokens: generated component tokens",
+    "status": "partial"
+  },
+  "NavigationRailItem": {
+    "issues": [
+      11,
+      12
+    ],
+    "needs": "adaptive (#12)",
+    "notes": "slint component: NavigationItemTemplate",
+    "status": "partial"
+  },
+  "OutlinedButton": {
+    "issues": [
+      9
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: OutlineButton",
+    "status": "partial"
+  },
+  "OutlinedCard": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: OutlinedCard",
+    "status": "done"
+  },
+  "OutlinedIconButton": {
+    "issues": [
+      9
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: OutlineIconButton",
+    "status": "partial"
+  },
+  "OutlinedIconToggleButton": {
+    "issues": [
+      9
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "",
+    "status": "missing"
+  },
+  "OutlinedSecureTextField": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: OutlinedSecureTextField; same obfuscation + notch provenance as SecureTextField/OutlinedTextField; gap: RevealLastTyped timing not implemented (all-masked settled state only); parity case: secure-text-fields",
+    "status": "done"
+  },
+  "OutlinedTextField": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: OutlinedTextField; tokens: OutlinedTextFieldTokens (generated); outline notch tracks labelWidth x progress + 4dp OutlinedTextFieldInnerPadding (OutlinedTextField.kt); parity case: outlined-text-field-states (//TEXT_DILATE=6 masks the notch edge, which follows the measured label width)",
+    "status": "done"
+  },
+  "OutlinedToggleButton": {
+    "issues": [
+      9
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "",
+    "status": "missing"
+  },
+  "PermanentDrawerSheet": {
+    "issues": [
+      11,
+      12
+    ],
+    "needs": "adaptive (#12)",
+    "notes": "",
+    "status": "missing"
+  },
+  "PermanentNavigationDrawer": {
+    "issues": [
+      12
+    ],
+    "needs": "adaptive (#12)",
+    "notes": "slint component: Drawer",
+    "status": "partial"
+  },
+  "PrimaryScrollableTabRow": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5)",
+    "notes": "slint component: ScrollableTabBar; tokens: generated component tokens; springs via active motion scheme",
+    "status": "done"
+  },
+  "PrimaryTabRow": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5)",
+    "notes": "slint component: TabBar; tokens: generated component tokens; springs via active motion scheme",
+    "status": "done"
+  },
+  "ProvideTextStyle": {
+    "issues": [
+      7
+    ],
+    "needs": "variable fonts (#7), adaptive (#12)",
+    "notes": "",
+    "status": "missing"
+  },
+  "PullToRefreshBox": {
+    "issues": [
+      5,
+      11
+    ],
+    "needs": "none",
+    "notes": "slint components: PullToRefreshBox, PullToRefreshIndicatorBox, PullToRefreshIndicator, PullToRefreshLoadingIndicator; constants in-code per the pin (no component tokens upstream); springs: spring(1, 1500) settle + default-effects crossfade; parity cases: pull-to-refresh-states/pull-refresh-refreshing (xfail on femtovg, #53-class edge-AA band vs coverage-integral drivers), pull-refresh-settle/pull-refresh-threshold-settle (xfail, #27-class spring settle), negative-pull-refresh-fraction; loading-indicator kind stays a private port of ContainedLoadingIndicator — upstream applies the -(progress-1)*180 overshoot as a drawWithContent wrapper Slint can't express around a component instance — and reuses the exported LoadingIndicatorShapes polygons",
+    "status": "partial"
+  },
+  "RadioButton": {
+    "issues": [
+      11
+    ],
+    "needs": "shapes (#6)",
+    "notes": "slint component: RadioButton; tokens: generated component tokens; RadioButtonImpl geometry — 20dp IconSize canvas, 2dp RadioButtonPadding, 2dp RadioStrokeWidth, dot radius to RadioButtonDotSize/2 on FastSpatial (androidx/androidx@23327507f7fc, material3 1.5.0-alpha18)",
+    "status": "done"
+  },
+  "RangeSlider": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: RangeSlider; same Slider.kt pin",
+    "status": "done"
+  },
+  "RowScope": {
+    "issues": [
+      11,
+      12
+    ],
+    "needs": "adaptive (#12)",
+    "notes": "slint component: NavigationItemTemplate (internal); the RowScope receiver has no slint equivalent",
+    "status": "partial"
+  },
+  "Scaffold": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: Scaffold",
+    "status": "done"
+  },
+  "SearchBar": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5)",
+    "notes": "slint component: SearchBar (SearchBarState API: expanded/text); tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "SecondaryScrollableTabRow": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5)",
+    "notes": "slint component: ScrollableSecondaryTabBar; tokens: generated component tokens; springs via active motion scheme",
+    "status": "done"
+  },
+  "SecondaryTabRow": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5)",
+    "notes": "slint component: SecondaryTabBar; tokens: generated component tokens; springs via active motion scheme",
+    "status": "done"
+  },
+  "SecureTextField": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: SecureTextField; obfuscation via new TextInput password-character builtin (all renderers via shared layout); gap: obscure is the all-masked settled state — upstream default TextObfuscationMode.RevealLastTyped briefly reveals the last typed char; parity case: secure-text-fields",
+    "status": "done"
+  },
+  "SegmentedListItem": {
+    "issues": [
+      11
+    ],
+    "needs": "shapes (#6)",
+    "notes": "slint component: SegmentedListItem — index/count segmentedShapes positions",
+    "status": "done"
+  },
+  "SelectableDropdownMenuItem": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: MenuItemContent (item-kind: selectable); tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "ShortNavigationBar": {
+    "issues": [
+      11,
+      12
+    ],
+    "needs": "adaptive (#12)",
+    "notes": "slint component: ShortNavigationBar; tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "ShortNavigationBarItem": {
+    "issues": [
+      11,
+      12
+    ],
+    "needs": "adaptive (#12)",
+    "notes": "slint component: ShortNavigationBarItemTemplate (internal)",
+    "status": "partial"
+  },
+  "SingleChoiceSegmentedButtonRow": {
+    "issues": [
+      10
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "Expressive mapping -> ConnectedButtonGroup; slint SegmentedButton deprecated",
+    "status": "partial"
+  },
+  "SingleChoiceSegmentedButtonRowScope": {
+    "issues": [
+      10
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "Expressive mapping -> ConnectedButtonGroup; slint SegmentedButton deprecated",
+    "status": "partial"
+  },
+  "Slider": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: Slider; tokens: SliderTokens (generated); layout/track/thumb: Slider.kt at the #3 pin",
+    "status": "done"
+  },
+  "SmallExtendedFloatingActionButton": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: ExtendedFloatingActionButton; tokens: generated component tokens; springs via active motion scheme",
+    "status": "done"
+  },
+  "SmallFloatingActionButton": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: FloatingActionButton; tokens: generated component tokens; springs via active motion scheme",
+    "status": "done"
+  },
+  "Snackbar": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: SnackBar (legacy layouts - isSnackbarStylingFixEnabled=false at the pin)",
+    "status": "done"
+  },
+  "SnackbarHost": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: SnackBarHost + SnackBarVisuals/SnackBarDuration",
+    "status": "done"
+  },
+  "SplitButtonLayout": {
+    "issues": [
+      10
+    ],
+    "needs": "none",
+    "notes": "slint components: FilledSplitButton, TonalSplitButton, ElevatedSplitButton, OutlineSplitButton",
+    "status": "partial"
+  },
+  "SuggestionChip": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: SuggestionChip; tokens: generated component tokens; springs via active motion scheme",
+    "status": "done"
+  },
+  "Surface": {
+    "issues": [
+      11
+    ],
+    "needs": "dynamic color (#8)",
+    "notes": "Surface.kt all four overloads as flags: clickable/selectable/toggleable; surfaceColorAtElevation tint via surface_tint.mix; parent_absolute_tonal_elevation stands in for LocalAbsoluteTonalElevation; contentColor via MaterialPalette.content-color-for. Paparazzi can't draw Modifier.shadow — parity scenes exercise the tonal side only.",
+    "status": "done"
+  },
+  "SwipeToDismissBox": {
+    "issues": [
+      5,
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: SwipeToDismissBox; constants in-code per the pin (no component tokens upstream); settle: tween 300ms FastOutSlowIn via MotionTokens.easing-legacy-cubic-bezier; parity cases: swipe-to-dismiss-states (xfail on femtovg, #53-class edge-AA band), swipe-to-dismiss-settle/swipe-to-dismiss-dismiss (xfail, #27-class spring settle), negative-swipe-dismiss-initial",
+    "status": "partial"
+  },
+  "Switch": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: Switch; tokens: generated component tokens; SwitchImpl + ThumbNode — 52x32dp track, thumb pressed 28/snap + resting 24/16 on FastSpatial, offsets incl. pressed TrackOutlineWidth inset, thumbContent slot (androidx/androidx@23327507f7fc, material3 1.5.0-alpha18); parity scenes: switch-states/switch-hover/switch-on-morph/switch-off-morph (xfail on femtovg, #53-class edge-AA band vs coverage-integral drivers)",
+    "status": "done"
+  },
+  "Tab": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5)",
+    "notes": "slint component: TabBar items (TabItemTemplate); tokens: generated component tokens; springs via active motion scheme",
+    "status": "done"
+  },
+  "Text": {
+    "issues": [
+      11
+    ],
+    "needs": "variable fonts (#7), adaptive (#12)",
+    "notes": "slint component: MaterialText",
+    "status": "partial"
+  },
+  "TextButton": {
+    "issues": [
+      9
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: TextButton",
+    "status": "partial"
+  },
+  "TextField": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: TextField; tokens: FilledTextFieldTokens (generated); label morph + placeholder opacity via motion-scheme springs; parity case: text-field-states",
+    "status": "done"
+  },
+  "TimeInput": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: TimeInput; tokens: generated component tokens",
+    "status": "done"
+  },
+  "TimePicker": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: TimePicker; tokens: generated component tokens",
+    "status": "done"
+  },
+  "TimePickerDialog": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: TimePickerDialog; tokens: generated component tokens",
+    "status": "done"
+  },
+  "TimeScroll": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: TimeScroll; tokens: generated component tokens",
+    "status": "done"
+  },
+  "ToggleButton": {
+    "issues": [
+      9
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "",
+    "status": "missing"
+  },
+  "ToggleFloatingActionButton": {
+    "issues": [
+      10
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: ToggleFloatingActionButton",
+    "status": "partial"
+  },
+  "TooltipBox": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "TooltipBox (hover/focus/long-press triggers, position provider, caret) + PlainTooltip/RichTooltip surfaces; ToolTip kept as deprecated alias",
+    "status": "done"
+  },
+  "TooltipScope": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "Scope slots map to props: caret/caret_edge/caret_x on PlainTooltip+RichTooltip, content via tooltip/rich_* props on TooltipBox",
+    "status": "done"
+  },
+  "TopAppBar": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: TopAppBar; tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "TopSearchBar": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5)",
+    "notes": "deprecated at pin; covered by AppBarWithSearch; tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "TriStateCheckbox": {
+    "issues": [
+      11
+    ],
+    "needs": "shapes (#6)",
+    "notes": "slint component: TriStateCheckbox; tokens: generated component tokens; flag-off CheckboxImpl geometry and check-path morph (androidx/androidx@23327507f7fc, material3 1.5.0-alpha18); springs via active motion scheme",
+    "status": "done"
+  },
+  "TwoRowsTopAppBar": {
+    "issues": [
+      11
+    ],
+    "needs": "springs (#5), shapes (#6)",
+    "notes": "slint component: TwoRowsTopAppBar; tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "VerticalDivider": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: VerticalDivider; tokens: generated component tokens",
+    "status": "done"
+  },
+  "VerticalDragHandle": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: VerticalDragHandle; tokens: DragHandleTokens; state-layer ink",
+    "status": "partial"
+  },
+  "VerticalFloatingToolbar": {
+    "issues": [
+      10
+    ],
+    "needs": "adaptive (#12)",
+    "notes": "slint component: VerticalFloatingToolbar; same notes as HorizontalFloatingToolbar",
+    "status": "partial"
+  },
+  "VerticalSlider": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: VerticalSlider; same Slider.kt pin",
+    "status": "done"
+  },
+  "VibrantTimePickerDialog": {
+    "issues": [
+      11
+    ],
+    "needs": "none",
+    "notes": "slint component: VibrantTimePickerDialog; tokens: generated component tokens",
+    "status": "done"
+  },
+  "WideNavigationRail": {
+    "issues": [
+      11,
+      12
+    ],
+    "needs": "adaptive (#12)",
+    "notes": "slint component: WideNavigationRail; tokens: generated component tokens; springs via active motion scheme",
+    "status": "partial"
+  },
+  "WideNavigationRailItem": {
+    "issues": [
+      11,
+      12
+    ],
+    "needs": "adaptive (#12)",
+    "notes": "slint component: WideRailItemTemplate (internal)",
+    "status": "partial"
+  }
+}

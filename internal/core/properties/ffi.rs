@@ -2,9 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-4.0
 
 use super::*;
-use crate::graphics::{Brush, Color};
+use crate::graphics::{Brush, Color, Shape};
 use crate::items::PropertyAnimation;
 use core::ffi::c_void;
+
+/// cbindgen can't express `ModelRc<T>` — a named alias plus the `FontVariationModel`
+/// entry in cbindgen's rename map emits `std::shared_ptr<slint::Model<FontVariation>>`.
+type FontVariationModel = crate::model::ModelRc<crate::items::FontVariation>;
 
 #[repr(C)]
 /// Has the same layout as PropertyHandle
@@ -218,25 +222,24 @@ fn c_set_animated_value<T: InterpolatedPropertyValue + Clone>(
     to: T,
     animation_data: &PropertyAnimation,
 ) {
-    let d = RefCell::new(properties_animations::PropertyValueAnimationData::new(
-        from,
-        Some(to),
-        animation_data.clone(),
-    ));
+    // Carry over the outgoing binding's velocity like `set_animated_value` does.
+    // Installing `AnimatedValueBinding` (rather than a plain closure) also lets the
+    // next retarget read this animation's velocity back through `current_velocity`.
+    let carried_velocity = handle.0.current_velocity().unwrap_or_default();
+    let binding = properties_animations::AnimatedValueBinding {
+        animation_data: RefCell::new(
+            properties_animations::PropertyValueAnimationData::new_with_velocity(
+                from,
+                Some(to),
+                animation_data.clone(),
+                carried_velocity,
+            ),
+        ),
+    };
     // Safety: The BindingCallable is for type T
     unsafe {
-        handle.0.set_binding(move |val: &mut T| {
-            let (value, finished) = d.borrow_mut().compute_interpolated_value();
-            *val = value;
-            if finished {
-                BindingResult::RemoveBinding
-            } else {
-                crate::animations::CURRENT_ANIMATION_DRIVER
-                    .with(|driver| driver.set_has_active_animations());
-                BindingResult::KeepBinding
-            }
-        })
-    };
+        handle.0.set_binding(binding);
+    }
     handle.0.mark_dirty();
 }
 
@@ -282,6 +285,37 @@ pub unsafe extern "C" fn slint_property_set_animated_value_brush(
     animation_data: &PropertyAnimation,
 ) {
     c_set_animated_value(handle, from.clone(), to.clone(), animation_data);
+}
+
+/// Internal function to set up a property animation to the specified target value for a `[FontVariation]` property.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn slint_property_set_animated_value_font_variations(
+    handle: &PropertyHandleOpaque,
+    from: &FontVariationModel,
+    to: &FontVariationModel,
+    animation_data: &PropertyAnimation,
+) {
+    c_set_animated_value(handle, from.clone(), to.clone(), animation_data);
+}
+
+/// Internal function to set up a property animation to the specified target value for a shape property.
+/// `from`/`to` are `void*` because `slint::Shape` is defined in a handwritten
+/// C++ header, like the `slint_shapes_*` entry points' `out` buffers.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn slint_property_set_animated_value_shape(
+    handle: &PropertyHandleOpaque,
+    from: *const c_void,
+    to: *const c_void,
+    animation_data: &PropertyAnimation,
+) {
+    unsafe {
+        c_set_animated_value(
+            handle,
+            (*(from as *const Shape)).clone(),
+            (*(to as *const Shape)).clone(),
+            animation_data,
+        );
+    }
 }
 
 unsafe fn c_set_animated_binding<T: InterpolatedPropertyValue + Clone>(
@@ -340,7 +374,7 @@ unsafe fn c_set_animated_binding<T: InterpolatedPropertyValue + Clone>(
                 (anim, start_instant)
             },
             dirty_time: Cell::new(crate::animations::current_tick()),
-            carried_velocity: Cell::new(0.0),
+            carried_velocity: RefCell::new(alloc::vec::Vec::new()),
         });
         handle.0.mark_dirty();
     }
@@ -410,6 +444,47 @@ pub unsafe extern "C" fn slint_property_set_animated_binding_brush(
     ) -> PropertyAnimation,
 ) {
     unsafe {
+        c_set_animated_binding(handle, binding, user_data, drop_user_data, transition_data);
+    }
+}
+
+/// Internal function to set up a property animation between values produced by the specified binding for a `[FontVariation]` property.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn slint_property_set_animated_binding_font_variations(
+    handle: &PropertyHandleOpaque,
+    binding: extern "C" fn(*mut c_void, *mut FontVariationModel),
+    user_data: *mut c_void,
+    drop_user_data: Option<extern "C" fn(*mut c_void)>,
+    transition_data: extern "C" fn(
+        user_data: *mut c_void,
+        start_instant: &mut *mut u64,
+    ) -> PropertyAnimation,
+) {
+    unsafe {
+        c_set_animated_binding(handle, binding, user_data, drop_user_data, transition_data);
+    }
+}
+
+/// Internal function to set up a property animation between values produced by the specified binding for a shape property.
+/// The binding's out-pointer is `void*` because `slint::Shape` is defined in a
+/// handwritten C++ header, like the `slint_shapes_*` entry points' `out`
+/// buffers.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn slint_property_set_animated_binding_shape(
+    handle: &PropertyHandleOpaque,
+    binding: extern "C" fn(*mut c_void, *mut c_void),
+    user_data: *mut c_void,
+    drop_user_data: Option<extern "C" fn(*mut c_void)>,
+    transition_data: extern "C" fn(
+        user_data: *mut c_void,
+        start_instant: &mut *mut u64,
+    ) -> PropertyAnimation,
+) {
+    unsafe {
+        let binding = core::mem::transmute::<
+            extern "C" fn(*mut c_void, *mut c_void),
+            extern "C" fn(*mut c_void, *mut Shape),
+        >(binding);
         c_set_animated_binding(handle, binding, user_data, drop_user_data, transition_data);
     }
 }
@@ -586,6 +661,7 @@ pub unsafe extern "C" fn slint_change_tracker_init(
         intercept_set_binding: |_, _| false,
         velocity: |_| None,
         common_property: |_| None,
+        declared_animation: |_| None,
     };
 
     ct.clear();

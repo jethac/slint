@@ -791,3 +791,150 @@ fn drawn_lines_skip_lines_clipped_off_the_top() {
     let everything = PhysicalLength::new(f32::MIN)..PhysicalLength::new(f32::MAX);
     assert_eq!(drawn_line_indices(&layout, &everything, last), [last]);
 }
+
+#[test]
+fn reshaping_invalidates_on_variable_font_axes_change() {
+    use crate::model::Model as _;
+
+    let model = Rc::new(crate::model::VecModel::from(alloc::vec![
+        crate::items::FontVariation { tag: "wght".into(), value: 100. },
+    ]));
+    let font_request = FontRequest {
+        pixel_size: Some(LogicalLength::new(40.)),
+        variations: crate::model::ModelRc::from(model.clone()),
+        ..Default::default()
+    };
+    let make_builder = |req: FontRequest| {
+        super::shaping::LayoutWithoutLineBreaksBuilder::new(
+            Some(req),
+            None,
+            TextWrap::WordWrap,
+            None,
+            ScaleFactor::new(1.0),
+        )
+    };
+    let mut font_ctx = test_font_context();
+    let builder = make_builder(font_request.clone());
+    let source = plain_source("Hello\nWorld", &builder);
+    let paragraphs = create_text_paragraphs(&source, &mut font_ctx, None);
+    let laid_out =
+        layout(&builder, &mut font_ctx, paragraphs, ScaleFactor::new(1.0), LayoutOptions::default(), None);
+    let initial_width = laid_out.paragraphs[0].layout.width();
+    let (paragraphs, _) = laid_out.dismantle();
+
+    // In-place mutation of the VecModel keeps the same ModelRc pointer, yet
+    // must invalidate paragraph reuse and reshape with the new axis value.
+    model.set_row_data(0, crate::items::FontVariation { tag: "wght".into(), value: 900. });
+    let updated_builder = make_builder(font_request.clone());
+    let updated_source = plain_source("Hello\nWorld", &updated_builder);
+    let updated_paragraphs =
+        create_text_paragraphs(&updated_source, &mut font_ctx, Some((paragraphs, source)));
+    assert!(updated_paragraphs.iter().all(|p| p.broken_for.is_none()));
+    let laid_out = layout(
+        &updated_builder,
+        &mut font_ctx,
+        updated_paragraphs,
+        ScaleFactor::new(1.0),
+        LayoutOptions::default(),
+        None,
+    );
+    assert_ne!(laid_out.paragraphs[0].layout.width(), initial_width);
+
+    // Optical sizing change also invalidates reuse.
+    let (paragraphs, _) = laid_out.dismantle();
+    let mut opsz_request = font_request.clone();
+    opsz_request.optical_sizing = Some(false);
+    let opsz_builder = make_builder(opsz_request);
+    let opsz_source = plain_source("Hello\nWorld", &opsz_builder);
+    let opsz_paragraphs =
+        create_text_paragraphs(&opsz_source, &mut font_ctx, Some((paragraphs, updated_source)));
+    assert!(opsz_paragraphs.iter().all(|p| p.broken_for.is_none()));
+
+    // Font stretch change also invalidates reuse.
+    let laid_out = layout(
+        &opsz_builder,
+        &mut font_ctx,
+        opsz_paragraphs,
+        ScaleFactor::new(1.0),
+        LayoutOptions::default(),
+        None,
+    );
+    let (paragraphs, _) = laid_out.dismantle();
+    let mut stretch_request = font_request.clone();
+    stretch_request.optical_sizing = Some(false);
+    stretch_request.stretch = Some(125.0);
+    let stretch_builder = make_builder(stretch_request);
+    let stretch_source = plain_source("Hello\nWorld", &stretch_builder);
+    let stretch_paragraphs =
+        create_text_paragraphs(&stretch_source, &mut font_ctx, Some((paragraphs, opsz_source)));
+    assert!(stretch_paragraphs.iter().all(|p| p.broken_for.is_none()));
+
+    // Content widths reuse also invalidates on in-place variation mutation.
+    let widths_builder = make_builder(font_request.clone());
+    let widths_source = plain_source("Hello\nWorld", &widths_builder);
+    let measured = paragraph_content_widths(&widths_source, &mut font_ctx, None);
+    let sentinel = parley::ContentWidths { min: -1., max: -1. };
+    let previous = Some((measured.iter().map(|_| sentinel).collect(), widths_source));
+    model.set_row_data(0, crate::items::FontVariation { tag: "wght".into(), value: 100. });
+    let next_builder = make_builder(font_request);
+    let next_source = plain_source("Hello\nWorld", &next_builder);
+    let next_widths = paragraph_content_widths(&next_source, &mut font_ctx, previous);
+    assert!(next_widths.iter().all(|w| w.max >= 0.));
+}
+
+
+#[test]
+fn variable_font_axes_change_shaping() {
+    // Inter's wght axis changes glyph advances, so the same text laid out at
+    // different `font-variation-settings` must produce different metrics.
+    let layout_with_wght = |wght: f32| {
+        let font_request = FontRequest {
+            pixel_size: Some(LogicalLength::new(40.)),
+            variations: crate::model::ModelRc::new(crate::model::VecModel::from(alloc::vec![
+                crate::items::FontVariation { tag: "wght".into(), value: wght },
+            ])),
+            ..Default::default()
+        };
+        let builder = super::shaping::LayoutWithoutLineBreaksBuilder::new(
+            Some(font_request),
+            None,
+            TextWrap::NoWrap,
+            None,
+            ScaleFactor::new(1.0),
+        );
+        layout_text_with_builder("Hello world", builder, LayoutOptions::default())
+    };
+    assert_ne!(
+        layout_with_wght(100.).paragraphs[0].layout.width(),
+        layout_with_wght(900.).paragraphs[0].layout.width()
+    );
+}
+
+#[test]
+fn merged_variation_settings_are_last_wins() {
+    use parley::style::FontVariation;
+    let wght = |v: f32| FontVariation::new(parley::setting::Tag::new(b"wght"), v);
+    let opsz = |v: f32| FontVariation::new(parley::setting::Tag::new(b"opsz"), v);
+    let tag = |s: &[u8; 4]| u32::from_be_bytes(*s);
+    let mut font_ctx = test_font_context();
+    // A weight request above Inter's default instance gives a wght synthesis entry.
+    let font_request = FontRequest { weight: Some(700), ..Default::default() };
+    let synthesis = font_request
+        .query_fontique(&mut font_ctx.inner.collection, &mut font_ctx.inner.source_cache)
+        .unwrap()
+        .synthesis;
+    assert_eq!(
+        synthesis
+            .variation_settings()
+            .map(|(t, v)| (t.to_bytes(), v))
+            .collect::<Vec<_>>(),
+        alloc::vec![(*b"wght", 700.)]
+    );
+    // The pushed list wins over synthesis; within the pushed list the last entry wins.
+    let pushed = [wght(600.), opsz(14.), wght(300.)];
+    let merged = super::shaping::merged_variation_settings(&synthesis, &pushed);
+    let get = |t: &[u8; 4]| merged.iter().find(|v| v.0 == tag(t)).map(|v| v.1);
+    assert_eq!(get(b"wght"), Some(300.));
+    assert_eq!(get(b"opsz"), Some(14.));
+    assert_eq!(merged.len(), 2);
+}

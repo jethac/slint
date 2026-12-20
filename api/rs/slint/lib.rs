@@ -227,6 +227,8 @@ pub use i_slint_core::api::*;
 #[doc(hidden)]
 #[deprecated(note = "Experimental type was made public by mistake")]
 pub use i_slint_core::component_factory::ComponentFactory;
+pub use i_slint_core::graphics::Shape;
+#[cfg(not(target_arch = "wasm32"))]
 pub use i_slint_core::graphics::{BorrowedOpenGLTextureBuilder, BorrowedOpenGLTextureOrigin};
 pub use i_slint_core::input::{Keys, KeysParseError};
 #[doc(hidden)]
@@ -235,6 +237,7 @@ pub use i_slint_core::items::StandardListViewItem;
 #[doc(hidden)]
 #[deprecated(note = "Use slint::language::TableColumn instead")]
 pub use i_slint_core::items::TableColumn;
+pub use i_slint_core::items::{CornerRounding, FillRule};
 pub use i_slint_core::model::{
     FilterModel, MapModel, Model, ModelError, ModelExt, ModelNotify, ModelPeer, ModelRc,
     ModelTracker, ReverseModel, SortModel, VecModel,
@@ -451,6 +454,75 @@ macro_rules! init_translations {
 /// to call this function.
 pub fn update_all_translations() {
     i_slint_core::translations::mark_all_translations_dirty();
+}
+
+/// Generates Material color schemes at runtime.
+///
+/// This module implements the same functions as the `MaterialColors`
+/// namespace in `.slint` code: [`color_scheme()`] builds a complete
+/// [`language::MaterialColorScheme`] from a seed color, variant, spec
+/// version, target platform, dark mode and a continuous contrast level, and
+/// [`seed_from_image()`] extracts a seed color from an image.
+pub mod material {
+    pub use i_slint_core::items::{
+        MaterialColorScheme, MaterialSchemePlatform, MaterialSchemeVariant, MaterialSpecVersion,
+    };
+    pub use i_slint_core::material::{color_scheme, seed_from_image};
+
+    /// The Material Design dynamic color scheme the platform provides, for the
+    /// window: on Android 12+ the exact system scheme the OS derives from the
+    /// user's wallpaper, on other platforms a scheme generated from the
+    /// platform accent color (or the Material baseline seed `#6750a4` when the
+    /// platform reports no accent).
+    pub fn platform_color_scheme(
+        window: &crate::Window,
+        variant: MaterialSchemeVariant,
+        spec_version: MaterialSpecVersion,
+        platform: MaterialSchemePlatform,
+        is_dark: bool,
+        contrast_level: f32,
+    ) -> MaterialColorScheme {
+        i_slint_core::material::platform_color_scheme_for_context(
+            Some(i_slint_core::window::WindowInner::from_pub(window).context()),
+            variant,
+            spec_version,
+            platform,
+            is_dark,
+            contrast_level,
+        )
+    }
+}
+
+/// Rounded-polygon shape construction, the Rust counterpart of the `.slint`
+/// `Shapes` namespace.
+///
+/// The free functions here mirror the `Shapes.*` builtin functions available in
+/// `.slint` code; they build [`Shape`] values that can be assigned to `shape`
+/// properties. `normalized`, `rotated`, `scaled`, `translated` and `morph` are
+/// methods on [`Shape`] itself.
+pub mod shapes {
+    pub use i_slint_core::graphics::shapes::{
+        circle_shape as circle, custom_shape as custom, pill_shape as pill,
+        pill_star_shape as pill_star, rectangle_shape as rectangle, regular_polygon,
+        regular_polygon_per_vertex, rounded_polygon_per_vertex as polygon_per_vertex,
+        rounded_polygon_polygon as polygon, star_shape as star,
+    };
+
+    /// `Shapes.morph(from, to, progress)`: a shape morphing between `from` and
+    /// `to` at `progress` ∈ [0, 1] — equivalent to `from.morph(to, progress)`.
+    pub fn morph(from: &crate::Shape, to: &crate::Shape, progress: f32) -> crate::Shape {
+        from.morph(to, progress)
+    }
+
+    /// `Shapes.path(d)` / `Shapes.path(fill_rule, d)`: parse an SVG path data
+    /// string into a [`crate::Shape`]. The fill rule is stored on the shape and
+    /// applies when it is used to fill an area.
+    pub fn path(
+        d: &str,
+        fill_rule: crate::FillRule,
+    ) -> Result<crate::Shape, i_slint_core::graphics::shapes::ShapeError> {
+        crate::Shape::from_svg_path(d, fill_rule)
+    }
 }
 
 /// This module contains items that you need to use or implement if you want use Slint in an environment without

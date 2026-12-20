@@ -24,6 +24,8 @@ mod minimal_software_window;
 #[cfg(feature = "path")]
 mod path;
 mod scene;
+#[cfg(feature = "path")]
+pub mod shape_raster;
 mod simd;
 mod target_pixel;
 
@@ -44,7 +46,7 @@ use i_slint_core::graphics::OwnedStorage;
 use i_slint_core::graphics::Rgba8Pixel;
 use i_slint_core::graphics::boxshadow::{BoxShadowOptions, drop_shadow_bounding_rect};
 use i_slint_core::graphics::rendering_metrics_collector::RefreshMode;
-use i_slint_core::graphics::{BorderRadius, SharedImageBuffer, SharedPixelBuffer};
+use i_slint_core::graphics::{BorderRadius, SharedImageBuffer, SharedPixelBuffer, shadow};
 use i_slint_core::graphics::{IntSize, StaticTexture};
 use i_slint_core::item_rendering::HasFont;
 use i_slint_core::item_rendering::{
@@ -159,6 +161,64 @@ impl<T: Copy> Transform for euclid::Size2D<T, PhysicalPx> {
         }
         self
     }
+}
+
+/// Applies the rendering rotation to a point in continuous (sub-pixel)
+/// coordinates: cells mirror about `W − x` / `H − y`, unlike the integer
+/// pixel transform which subtracts the extra 1 of pixel indexing.
+fn transform_continuous(
+    mut p: euclid::Point2D<f32, PhysicalPx>,
+    info: RotationInfo,
+) -> euclid::Point2D<f32, PhysicalPx> {
+    if info.orientation.mirror_width() {
+        p.x = info.screen_size.width as f32 - p.x;
+    }
+    if info.orientation.mirror_height() {
+        p.y = info.screen_size.height as f32 - p.y;
+    }
+    if info.orientation.is_transpose() {
+        core::mem::swap(&mut p.x, &mut p.y);
+    }
+    p
+}
+
+/// The screen rotation as an affine in post-rotation physical space:
+/// mirror-width, mirror-height, then transpose, matching
+/// [`transform_continuous`].
+fn screen_space_affine(rotation: RotationInfo) -> shadow::Affine {
+    let w = rotation.screen_size.width as f32;
+    let h = rotation.screen_size.height as f32;
+    let mirror = shadow::Affine::new(
+        if rotation.orientation.mirror_width() { -1. } else { 1. },
+        0.,
+        0.,
+        if rotation.orientation.mirror_height() { -1. } else { 1. },
+        if rotation.orientation.mirror_width() { w } else { 0. },
+        if rotation.orientation.mirror_height() { h } else { 0. },
+    );
+    if rotation.orientation.is_transpose() {
+        shadow::Affine::new(0., 1., 1., 0., 0., 0.).pre_concat(&mirror)
+    } else {
+        mirror
+    }
+}
+
+/// The inverse of [`transform_continuous`]: maps a rendered point back to
+/// the frame it was drawn in before the renderer's rotation.
+fn untransform_continuous(
+    mut p: euclid::Point2D<f32, PhysicalPx>,
+    info: RotationInfo,
+) -> euclid::Point2D<f32, PhysicalPx> {
+    if info.orientation.is_transpose() {
+        core::mem::swap(&mut p.x, &mut p.y);
+    }
+    if info.orientation.mirror_height() {
+        p.y = info.screen_size.height as f32 - p.y;
+    }
+    if info.orientation.mirror_width() {
+        p.x = info.screen_size.width as f32 - p.x;
+    }
+    p
 }
 
 impl<T: Copy + NumCast + core::ops::Sub<Output = T>> Transform for euclid::Rect<T, PhysicalPx> {
@@ -1204,15 +1264,21 @@ impl RendererSealed for SoftwareRenderer {
         fonts::register_shared_bitmap_font(font);
     }
 
-    #[cfg(feature = "systemfonts")]
+    #[cfg(any(feature = "systemfonts", feature = "embedded-vector-fonts"))]
     fn register_font_from_memory(
         &self,
         data: &'static [u8],
-    ) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-        let ctx = self.slint_context().ok_or("slint platform not initialized")?;
-        ctx.font_context().borrow_mut().register_static_font(data);
-        ctx.mark_fonts_dirty();
-        Ok(())
+    ) -> Result<(), alloc::boxed::Box<dyn core::error::Error>> {
+        #[cfg(feature = "systemfonts")]
+        let result = {
+            let ctx = self.slint_context().ok_or("slint platform not initialized")?;
+            ctx.font_context().borrow_mut().register_static_font(data);
+            ctx.mark_fonts_dirty();
+            Ok(())
+        };
+        #[cfg(all(feature = "embedded-vector-fonts", not(feature = "systemfonts")))]
+        let result = fonts::embeddedfonts::register(data);
+        result
     }
 
     #[cfg(all(feature = "systemfonts", not(target_arch = "wasm32")))]
@@ -3150,6 +3216,250 @@ impl<'a, T: RasterCommandSink> SoftwareItemRenderer<'a, T> {
         );
     }
 
+    /// Draws the background and border of an element whose outline is a `shape`.
+    #[cfg(feature = "path")]
+    fn draw_shape_outline(&mut self, rect: Pin<&dyn RenderBorderRectangle>, size: LogicalSize) {
+        let geom = LogicalRect::from(size);
+        if !self.should_draw(&geom) {
+            return;
+        }
+        let alpha = (self.current_state.alpha * 255.) as u8;
+        if alpha == 0 {
+            return;
+        }
+        let outline = rect.outline();
+        let scale_factor = self.scale_factor;
+        let contours =
+            outline.flatten(geom.cast(), shape_raster::FLATTEN_TOLERANCE / scale_factor.get());
+        // A `cover` fit overflows the element, so the path covers the outline's own bounds.
+        let bounds = euclid::Box2D::from_points(contours.iter().flatten()).to_rect();
+        if bounds.is_empty() {
+            return;
+        }
+        let offset = self.current_state.offset.to_vector().cast::<f32>();
+        let gradient_box =
+            (geom.cast::<f32>().translate(offset) * scale_factor).transformed(self.rotation);
+        let physical_geom_f32 = bounds.translate(offset) * scale_factor;
+        let rounded_geom = physical_geom_f32.round_out();
+        let physical_geom = rounded_geom.cast().transformed(self.rotation);
+        let rotation = RotationInfo {
+            orientation: self.rotation.orientation,
+            screen_size: rounded_geom.size.cast::<i16>() + euclid::size2(1, 1),
+        };
+        let shift: euclid::Vector2D<f32, PhysicalPx> =
+            physical_geom_f32.origin - rounded_geom.origin;
+        let Some(clipped_geom) =
+            self.physical_clip().and_then(|clip| physical_geom.intersection(&clip))
+        else {
+            return;
+        };
+
+        let to_commands = |contours: Vec<Vec<i_slint_core::graphics::OutlinePoint>>| {
+            let mut commands = Vec::new();
+            for contour in contours {
+                let mut points = contour.into_iter().map(|p| {
+                    let local: euclid::Vector2D<f32, PhysicalPx> =
+                        (p - bounds.origin) * scale_factor;
+                    let p = (euclid::Point2D::<f32, PhysicalPx>::origin() + local + shift)
+                        .transformed(rotation);
+                    zeno::Point::new(p.x, p.y)
+                });
+                let Some(first) = points.next() else { continue };
+                commands.push(path::Command::MoveTo(first));
+                commands.extend(points.map(path::Command::LineTo));
+                commands.push(path::Command::Close);
+            }
+            commands
+        };
+
+        let orientation = self.rotation.orientation;
+        let resolve_paint = |brush: Brush| {
+            let mut gradients = Vec::new();
+            let fill = gradient_commands(
+                &brush,
+                alpha,
+                orientation,
+                gradient_box,
+                clipped_geom.cast(),
+                scale_factor,
+                &mut |rect, gradient| gradients.push((rect, gradient)),
+            );
+            match fill {
+                BrushFill::Solid(color) => {
+                    let color = PremultipliedRgbaColor::from(color);
+                    (color.alpha > 0).then_some(path::Paint::Solid(color))
+                }
+                BrushFill::Gradient => Some(path::Paint::Gradient(gradients)),
+            }
+        };
+
+        let background = rect.background();
+        if !background.is_transparent()
+            && let Some(paint) = resolve_paint(background)
+        {
+            self.processor.process_filled_path(
+                physical_geom,
+                clipped_geom,
+                to_commands(contours),
+                paint,
+                outline.fill_rule(),
+                &self.rounded_clips,
+            );
+        }
+        let border_width = rect.border_width();
+        let border_color = rect.border_color();
+        // Like a CSS border, the stroke lies inside the element: it follows the outline
+        // fitted to the geometry shrunk by half the border width.
+        let border_inset = border_width.cast::<f32>().get() / 2.;
+        let stroke_geom = geom.cast::<f32>().inflate(-border_inset, -border_inset);
+        if border_width.get() > 0 as Coord
+            && !stroke_geom.is_empty()
+            && !border_color.is_transparent()
+            && let Some(paint) = resolve_paint(border_color)
+        {
+            let commands = to_commands(
+                outline.flatten(stroke_geom, shape_raster::FLATTEN_TOLERANCE / scale_factor.get()),
+            );
+            let stroke_style = path::StrokeStyle {
+                width: (border_width.cast() * scale_factor).get(),
+                line_cap: i_slint_core::items::LineCap::Butt,
+                line_join: i_slint_core::items::LineJoin::Miter,
+                miter_limit: 4.,
+                dash_array: &[],
+                dash_offset: 0.,
+            };
+            self.processor.process_stroked_path(
+                physical_geom,
+                clipped_geom,
+                commands,
+                paint,
+                stroke_style,
+                &self.rounded_clips,
+            );
+        }
+    }
+
+    /// Draws a drop or inset shadow of `outline`, spread and blurred, as an alpha mask in the
+    /// shadow color.
+    #[cfg(feature = "path")]
+    #[allow(clippy::unnecessary_cast)] // Coord
+    fn draw_mask_shadow(
+        &mut self,
+        box_shadow: Pin<&i_slint_core::items::BoxShadow>,
+        size: LogicalSize,
+        outline: i_slint_core::graphics::ElementOutline,
+    ) {
+        let geom = LogicalRect::from(size);
+        let color = self.alpha_color(box_shadow.color());
+        if color.alpha() == 0 {
+            return;
+        }
+        let Some(clip) = self.physical_clip() else { return };
+        let logical_geom = geom.translate(self.current_state.offset.to_vector()).cast::<f32>();
+        let scale_factor = self.scale_factor;
+        let rotation = self.rotation;
+        let transform_continuous = |p| transform_continuous(p, rotation);
+        let mut contours: Vec<shape_raster::Contour> = outline
+            .flatten(logical_geom, shape_raster::FLATTEN_TOLERANCE / scale_factor.get())
+            .into_iter()
+            .map(|c| c.into_iter().map(|p| transform_continuous(p * scale_factor)).collect())
+            .collect();
+        if contours.iter().all(|c| c.is_empty()) {
+            return;
+        }
+
+        let spread = box_shadow.spread().get() as f32 * scale_factor.get();
+        let sigma = box_shadow.blur().get() as f32 * scale_factor.get() / 2.;
+        let margin = (3. * sigma).ceil() as i32 + 1;
+        // The offset is applied in physical space so its direction rotates with the element.
+        let zero = transform_continuous(shape_raster::Point::new(0., 0.));
+        let off = transform_continuous(shape_raster::Point::new(
+            box_shadow.offset_x().get() as f32 * scale_factor.get(),
+            box_shadow.offset_y().get() as f32 * scale_factor.get(),
+        )) - zero;
+        let shifted = |contours: &mut Vec<shape_raster::Contour>| {
+            for p in contours.iter_mut().flatten() {
+                *p += off;
+            }
+        };
+
+        let inset = box_shadow.inset();
+        let mut hole_contours = Vec::new();
+        if inset {
+            hole_contours = contours.clone();
+            shifted(&mut hole_contours);
+        } else {
+            shifted(&mut contours);
+        }
+        let pad = spread.abs() + margin as f32 + if inset { off.x.abs() + off.y.abs() } else { 0. };
+        let mut min = shape_raster::Point::splat(f32::MAX);
+        let mut max = shape_raster::Point::splat(f32::MIN);
+        for p in contours.iter().flatten() {
+            min = min.min(*p);
+            max = max.max(*p);
+        }
+        let mask_origin = euclid::point2::<i32, PhysicalPx>(
+            (min.x - pad).floor() as i32,
+            (min.y - pad).floor() as i32,
+        );
+        let mask_size = euclid::size2::<i32, PhysicalPx>(
+            (max.x + pad).ceil() as i32 - mask_origin.x,
+            (max.y + pad).ceil() as i32 - mask_origin.y,
+        );
+        let (w, h) = (mask_size.width.max(0) as usize, mask_size.height.max(0) as usize);
+        if w == 0 || h == 0 {
+            return;
+        }
+
+        let coverage = shape_raster::rasterize_spread_mask(
+            &contours,
+            if inset { 0. } else { spread },
+            mask_origin,
+            mask_size,
+            outline.fill_rule(),
+        );
+        let mut blurred = alloc::vec![0; coverage.len()];
+        if inset {
+            // The ring is what the offset hole, eroded by the spread, doesn't cover.
+            // Blurred and masked by the element's coverage, it hugs the inside edge.
+            let hole = shape_raster::rasterize_spread_mask(
+                &hole_contours,
+                -spread,
+                mask_origin,
+                mask_size,
+                outline.fill_rule(),
+            );
+            let ring: Vec<u8> = hole.iter().map(|h| 255 - h).collect();
+            shape_raster::gaussian_blur(&ring, &mut blurred, w, h, sigma);
+            for (b, c) in blurred.iter_mut().zip(coverage.iter()) {
+                *b = (*b as u16 * *c as u16 / 255) as u8;
+            }
+        } else {
+            shape_raster::gaussian_blur(&coverage, &mut blurred, w, h, sigma);
+        }
+
+        // The mask is in post-rotation screen space, so it's drawn without rotation.
+        let args = target_pixel_buffer::DrawTextureArgs {
+            data: target_pixel_buffer::TextureDataContainer::Shared {
+                buffer: SharedBufferData::AlphaMap {
+                    data: fonts::GlyphAlphaMap::Rendered(Rc::from(blurred)),
+                    width: w as u16,
+                    sdf: false,
+                },
+                source_rect: euclid::rect(0, 0, w as i16, h as i16),
+            },
+            colorize: Some(color),
+            alpha: color.alpha(),
+            dst_x: mask_origin.x as _,
+            dst_y: mask_origin.y as _,
+            dst_width: w,
+            dst_height: h,
+            rotation: RenderingRotation::NoRotation,
+            tiling: None,
+        };
+        self.processor.process_target_texture(&args, clip, &self.rounded_clips);
+    }
+
     /// Returns the color, mixed with the current_state's alpha
     fn alpha_color(&self, color: Color) -> Color {
         if self.current_state.alpha < 1.0 {
@@ -3254,6 +3564,11 @@ impl<T: RasterCommandSink> i_slint_core::item_rendering::ItemRenderer
         size: LogicalSize,
         _: &CachedRenderingData,
     ) {
+        #[cfg(feature = "path")]
+        if rect.outline().shape().is_some() {
+            self.draw_shape_outline(rect, size);
+            return;
+        }
         let geom = LogicalRect::from(size);
         if self.should_draw(&geom)
             && let Some(clipped) = self.physical_clip()
@@ -3704,6 +4019,19 @@ impl<T: RasterCommandSink> i_slint_core::item_rendering::ItemRenderer
         self_rc: &ItemRc,
         size: LogicalSize,
     ) {
+        #[cfg(feature = "path")]
+        if box_shadow.inset() || !box_shadow.shape().is_empty() {
+            let shape = box_shadow.shape();
+            let outline = if shape.is_empty() {
+                i_slint_core::graphics::ElementOutline::Rectangle(
+                    box_shadow.logical_border_radius(),
+                )
+            } else {
+                i_slint_core::graphics::ElementOutline::Shape { shape, fit: box_shadow.shape_fit() }
+            };
+            self.draw_mask_shadow(box_shadow, size, outline);
+            return;
+        }
         if box_shadow.inset() {
             self.draw_inner_shadow(box_shadow, self_rc, size);
             return;
@@ -3753,7 +4081,10 @@ impl<T: RasterCommandSink> i_slint_core::item_rendering::ItemRenderer
         // The rounded clip's rect is the border's inner edge in physical pixels;
         // the logical inset rounds differently at a fractional scale factor.
         let clip_rect = if rounded_clip.is_some() { LogicalRect::from(size) } else { clip_rect };
-        if !self.combine_clip(clip_rect, LogicalBorderRadius::default()) {
+        if !self.combine_clip(
+            clip_rect,
+            &i_slint_core::graphics::ElementOutline::Rectangle(Default::default()),
+        ) {
             return RenderingResult::ContinueRenderingWithoutChildren;
         }
         if let Some(rounded_clip) = rounded_clip {
@@ -3770,8 +4101,113 @@ impl<T: RasterCommandSink> i_slint_core::item_rendering::ItemRenderer
         RenderingResult::ContinueRenderingChildren
     }
 
-    fn combine_clip(&mut self, other: LogicalRect, radius: LogicalBorderRadius) -> bool {
-        debug_assert!(radius.is_zero(), "rounded clips go through visit_clip");
+    /// The elevation shadow of an element: the Android ambient + spot model
+    /// (i_slint_core::graphics::shadow). Both layers are tessellated into
+    /// A8 masks bounded by the shadow's extent — never a full-window mask —
+    /// and drawn through the shared texture path, so this works identically
+    /// in whole-scene and line-by-line mode.
+    #[allow(clippy::unnecessary_cast)] // Coord
+    fn draw_elevation_shadow(
+        &mut self,
+        shadow_item: Pin<&i_slint_core::items::ElevationShadow>,
+        _self_rc: &ItemRc,
+        size: LogicalSize,
+    ) {
+        let geom = LogicalRect::from(size);
+        if !self.should_draw(&geom) {
+            return;
+        }
+        let scale_factor = self.scale_factor.get();
+        let z = shadow_item.elevation().get() as f32 * scale_factor;
+        if z < shadow::MIN_HEIGHT {
+            return;
+        }
+        let caster_alpha = shadow_item.caster_alpha();
+        let ambient_color = self.alpha_color(shadow::effective_ambient_color(
+            shadow_item.ambient_shadow_color(),
+            caster_alpha,
+        ));
+        let spot_color = self.alpha_color(shadow::effective_spot_color(
+            shadow_item.spot_shadow_color(),
+            caster_alpha,
+        ));
+        if ambient_color.alpha() == 0 && spot_color.alpha() == 0 {
+            return;
+        }
+        let outline = shadow_item.element_outline();
+
+        // Map item space to post-rotation physical screen space: offset in
+        // logical coordinates, then the scale factor, then the screen
+        // rotation (a physical-space affine built from the rotation flags,
+        // matching `transform_continuous`).
+        let offset = self.current_state.offset.cast::<f32>();
+        let st = shadow::Affine::scale_translate(
+            scale_factor,
+            scale_factor,
+            offset.x * scale_factor,
+            offset.y * scale_factor,
+        );
+        let screen = screen_space_affine(self.rotation);
+        let ctm = screen.pre_concat(&st);
+
+        let adapter = self.window.window_adapter();
+        let (light, light_radius) =
+            shadow::elevation_light(adapter.display_geometry(), adapter.size(), scale_factor);
+        let lp = screen.map_point(euclid::point2(light[0], light[1]));
+        let light = [lp.x, lp.y, light[2]];
+
+        let masks = shadow::elevation_shadow_masks(
+            &outline,
+            geom.cast::<f32>(),
+            &ctm,
+            z,
+            light,
+            light_radius,
+            caster_alpha < 1.,
+        );
+
+        let clipped =
+            (self.current_state.clip.translate(self.current_state.offset.to_vector()).cast()
+                * self.scale_factor)
+                .round()
+                .cast::<i16>()
+                .transformed(self.rotation);
+        for (layer, color) in [(masks.ambient, ambient_color), (masks.spot, spot_color)].into_iter()
+        {
+            let Some(layer) = layer else { continue };
+            if color.alpha() == 0 {
+                continue;
+            }
+            let (width, height) = (layer.size.width, layer.size.height);
+            // The mask was rasterized in post-rotation screen space: draw it
+            // with no further rotation.
+            let args = target_pixel_buffer::DrawTextureArgs {
+                data: target_pixel_buffer::TextureDataContainer::Shared {
+                    buffer: SharedBufferData::AlphaMap {
+                        data: fonts::GlyphAlphaMap::Rendered(layer.mask),
+                        width: width as u16,
+                        sdf: false,
+                    },
+                    source_rect: euclid::rect(0, 0, width as i16, height as i16),
+                },
+                colorize: Some(color),
+                alpha: color.alpha(),
+                dst_x: layer.rect.origin.x.round() as isize,
+                dst_y: layer.rect.origin.y.round() as isize,
+                dst_width: width as usize,
+                dst_height: height as usize,
+                rotation: RenderingRotation::NoRotation,
+                tiling: None,
+            };
+            self.processor.process_target_texture(&args, clipped.cast(), &self.rounded_clips);
+        }
+    }
+
+    fn combine_clip(
+        &mut self,
+        other: LogicalRect,
+        _outline: &i_slint_core::graphics::ElementOutline,
+    ) -> bool {
         match self.current_state.clip.intersection(&other) {
             Some(r) => {
                 self.current_state.clip = r;
@@ -4063,6 +4499,7 @@ impl<T: RasterCommandSink> sharedparley::GlyphRenderer for SoftwareItemRenderer<
         font_size: sharedparley::PhysicalLength,
         normalized_coords: &[i16],
         synthesis: &fontique::Synthesis,
+        _variations: &[sharedparley::parley::style::FontVariation],
         brush: Self::PlatformBrush,
         y_offset: sharedparley::PhysicalLength,
         _baseline: sharedparley::PhysicalLength,
@@ -4072,7 +4509,7 @@ impl<T: RasterCommandSink> sharedparley::GlyphRenderer for SoftwareItemRenderer<
         let (swash_key, swash_offset) =
             fonts::systemfonts::get_swash_font_info(&font.data, font.index);
         let font = fonts::vectorfont::VectorFont::new_from_blob_and_index_with_coords(
-            font.data.clone(),
+            font.data.clone().into(),
             font.index,
             swash_key,
             swash_offset,

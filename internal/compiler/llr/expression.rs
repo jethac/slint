@@ -232,6 +232,13 @@ pub enum Expression {
 
     EasingCurve(EasingCurve),
 
+    /// An easing constructor evaluated at runtime, for `cubic-bezier(...)` or
+    /// `spring(damping_ratio, stiffness[, mass])` with non-constant arguments.
+    EasingCurveCtor {
+        variant: crate::expression_types::EasingCurveCtor,
+        args: Vec<Expression>,
+    },
+
     MouseCursor(MouseCursorInner<Expression>),
 
     LinearGradient {
@@ -507,7 +514,7 @@ impl Expression {
             }
             Type::Bool => Expression::BoolLiteral(false),
             Type::Model => return None,
-            Type::PathData => return None,
+            Type::PathData | Type::Shape => return None,
             Type::Array(element_ty) => Expression::Array {
                 element_ty: (**element_ty).clone(),
                 values: Vec::new(),
@@ -596,7 +603,7 @@ impl Expression {
             }
             Self::Array { element_ty, .. } => Type::Array(element_ty.clone().into()),
             Self::Struct { ty, .. } => ty.clone().into(),
-            Self::EasingCurve(_) => Type::Easing,
+            Self::EasingCurve(_) | Self::EasingCurveCtor { .. } => Type::Easing,
             Self::MouseCursor(_) => Type::MouseCursor,
             Self::LinearGradient { .. } => Type::Brush,
             Self::RadialGradient { .. } => Type::Brush,
@@ -675,6 +682,7 @@ macro_rules! visit_impl {
             Expression::Array { values, .. } => values.$iter().for_each($visitor),
             Expression::Struct { values, .. } => values.$values().for_each($visitor),
             Expression::EasingCurve(_) => {}
+            Expression::EasingCurveCtor { args, .. } => args.$iter().for_each($visitor),
             Expression::MouseCursor(cursor) => match cursor {
                 MouseCursorInner::CustomMouseCursor { image, hotspot_x, hotspot_y } => {
                     $visitor(image);

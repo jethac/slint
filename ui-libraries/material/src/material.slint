@@ -1,66 +1,159 @@
 // Copyright © SixtyFPS GmbH <info@slint.dev>
 // SPDX-License-Identifier: MIT
 
+// Bundled variable font — imported here so every consumer of the Material
+// library registers it (see the collect_custom_fonts pass, which walks all
+// documents in the compilation). The theme's brand/plain families default to
+// "Google Sans Flex". The bundled "Roboto Flex" alternative is opt-in —
+// import "roboto_flex.slint" to register it.
+import "fonts/google-sans-flex/GoogleSansFlex[GRAD,ROND,opsz,slnt,wdth,wght].ttf";
+
 // components
-export { AppBar, SmallAppBar, MediumAppBar, LargeAppBar }  from "./ui/components/app_bar.slint";
-export { Badge } from "./ui/components/badge.slint";
-export { BottomAppBar } from "./ui/components/bottom_app_bar.slint";
-export { CheckState, CheckBox, CheckBoxTile } from "./ui/components/check_box.slint";
-export { ActionChip, FilterChip, InputChip } from "./ui/components/chip.slint";
-export { DatePickerPopup, DatePickerAdapter } from "./ui/components/date_picker.slint";
-export { Dialog, FullscreenDialog } from "./ui/components/dialog.slint";
+export {
+    CenterAlignedTopAppBar,
+    LargeFlexibleTopAppBar,
+    LargeTopAppBar,
+    MediumFlexibleTopAppBar,
+    MediumTopAppBar,
+    TopAppBar,
+    TopAppBarScrollBehavior,
+    TwoRowsTopAppBar,
+} from "./ui/components/app_bar.slint";
+export { Badge, BadgedBox } from "./ui/components/badge.slint";
+export {
+    BottomAppBar,
+    FlexibleBottomAppBar,
+    AppBarRow,
+    AppBarColumn,
+    AppBarItem,
+    AppBarOverflowIndicator,
+    IconButtonItem,
+    BottomAppBarArrangement
+} from "./ui/components/bottom_app_bar.slint";
+export { ButtonGroup, ButtonGroupItem, ButtonGroupItemAlignment, ButtonGroupSelection } from "./ui/components/button_group.slint";
+export { MaterialButtonSize, MaterialButtonShape, IconButtonWidth } from "./ui/components/button_metrics.slint";
+export { CheckState, CheckBox, TriStateCheckbox, CheckBoxTile } from "./ui/components/check_box.slint";
+export { ConnectedButton, ConnectedButtonGroup, ConnectedButtonGroupItem, ConnectedButtonPosition, VerticalConnectedButtonGroup } from "./ui/components/connected_button_group.slint";
+export { ActionChip, AssistChip, ElevatedAssistChip, FilterChip, ElevatedFilterChip, InputChip, SuggestionChip, ElevatedSuggestionChip, MaterialChipShapes } from "./ui/components/chip.slint";
+export { CalendarMath, Date, DatePicker, DatePickerAdapter, DatePickerDialog, DatePickerDialogContent, DatePickerDisplayMode, DatePickerPopup, DateRangePicker } from "./ui/components/date_picker.slint";
+export { AlertDialogContent, BasicAlertDialog, Dialog, FullscreenDialog } from "./ui/components/dialog.slint";
 export { Drawer, ModalDrawer } from "./ui/components/drawer.slint";
 export { DropDownMenu } from "./ui/components/drop_down_menu.slint";
-export { VerticalDivider, HorizontalDivider } from "./ui/components/divider.slint";
-export { ModalBottomSheet } from "./ui/components/bottom_sheet.slint";
+export { VerticalDivider, HorizontalDivider, Divider } from "./ui/components/divider.slint";
+export { BottomSheet, BottomSheetDragHandle, BottomSheetScaffold, ModalBottomSheet, SheetValue, VerticalDragHandle } from "./ui/components/bottom_sheet.slint";
 export { ElevatedCard, FilledCard, OutlinedCard } from "./ui/components/card.slint";
 export { ElevatedButton } from "./ui/components/elevated_button.slint";
 export { Elevation } from "./ui/components/elevation.slint";
 export { ExtendedTouchArea } from "./ui/components/extended_touch_area.slint";
 export { FilledButton } from "./ui/components/filled_button.slint";
 export { FilledIconButton } from "./ui/components/filled_icon_button.slint";
-export { FloatingActionButton, FABStyle } from "./ui/components/floating_action_button.slint";
+export { FloatingActionButton, ExtendedFloatingActionButton, FabSize, ExtendedFabSize, FabElevation, FabAlignment, FabMetrics, ExtendedFabMetrics } from "./ui/components/floating_action_button.slint";
+export { ToggleFloatingActionButton, FloatingActionButtonMenu, FloatingActionButtonMenuItem, FabMenuSize, FabMenuMetrics } from "./ui/components/fab_menu.slint";
+export {
+    FloatingToolbarColorStyle,
+    FloatingToolbarExitDirection,
+    FloatingToolbarHorizontalFabPosition,
+    FloatingToolbarVerticalFabPosition,
+    HorizontalFloatingToolbar,
+    VerticalFloatingToolbar,
+} from "./ui/components/floating_toolbar.slint";
 export { Grid } from "./ui/components/grid.slint";
 export { Horizontal } from "./ui/components/horizontal.slint";
 export { Icon } from "./ui/components/icon.slint";
 export { IconButton } from "./ui/components/icon_button.slint";
+export { Icons } from "./ui/icons/icons.slint";
 export { OutlineButton } from "./ui/components/outline_button.slint";
 export { OutlineIconButton } from "./ui/components/outline_icon_button.slint";
-export { Avatar, ListTile } from "./ui/components/list.slint";
+export { Avatar, ListTile, SegmentedListItem } from "./ui/components/list.slint";
+export { MaterialListItemMetrics, MaterialListItemType } from "./ui/components/list_metrics.slint";
 export { ListView } from "./ui/components/list_view.slint";
 export { MaterialText } from "./ui/components/material_text.slint";
 export { MaterialWindow, MaterialWindowAdapter } from "./ui/components/material_window.slint";
-export { PopupMenu } from "./ui/components/menu.slint";
-export { NavigationBar } from "./ui/components/navigation_bar.slint";
+export {
+    PopupMenu,
+    MenuInner,
+    MenuItemContent,
+    MenuPopupContent,
+    MenuGroupContent,
+    MenuGroupLabel,
+    MenuDivider
+} from "./ui/components/menu.slint";
+export {
+    MenuVariant,
+    MenuItemKind,
+    MenuAnchorPosition,
+    MenuShapePosition
+} from "./ui/components/menu_metrics.slint";
+export {
+    NavigationBar,
+    ShortNavigationBar,
+    ShortNavigationBarArrangement,
+    NavigationItemIconPosition,
+} from "./ui/components/navigation_bar.slint";
+// Deprecated upstream: the wide navigation rail replaces the navigation
+// drawer. Kept for compatibility; new code should use the rail components.
 export { NavigationDrawer, ModalNavigationDrawer } from "./ui/components/navigation_drawer.slint";
 export { NavigationRail } from "./ui/components/navigation_rail.slint";
+export {
+    WideNavigationRail,
+    ModalWideNavigationRail,
+    NavigationRailArrangement,
+} from "./ui/components/wide_navigation_rail.slint";
 export { CircularProgressIndicator, LinearProgressIndicator } from "./ui/components/progress_indicator.slint";
+export { ContainedLoadingIndicator, LoadingIndicator } from "./ui/components/loading_indicator.slint";
+export {
+    PullToRefreshBox,
+    PullToRefreshIndicatorBox,
+    PullToRefreshIndicator,
+    PullToRefreshLoadingIndicator,
+    PullToRefreshIndicatorKind
+} from "./ui/components/pull_to_refresh.slint";
 export { RadioButton, RadioButtonTile } from "./ui/components/radio_button.slint";
-export { SearchBar } from "./ui/components/search_bar.slint";
+export {
+    SearchBar,
+    AppBarWithSearch,
+    ExpandedDockedSearchBar,
+    ExpandedDockedSearchBarWithGap,
+    ExpandedFullScreenSearchBar,
+    ExpandedFullScreenContainedSearchBar,
+    SearchBarExpansion
+} from "./ui/components/search_bar.slint";
+export { Scaffold, FabPosition } from "./ui/components/scaffold.slint";
 export { ScrollView } from "./ui/components/scroll_view.slint";
-export { Slider } from "./ui/components/slider.slint";
-export { SnackBar } from "./ui/components/snack_bar.slint";
+export { Slider, VerticalSlider } from "./ui/components/slider.slint";
+export { RangeSlider } from "./ui/components/range_slider.slint";
+export { MaterialSliderSize, MaterialSliderLabelBehavior } from "./ui/components/slider_base.slint";
+export { SnackBar, SnackBarDuration, SnackBarResult, SnackBarVisuals } from "./ui/components/snack_bar.slint";
+export { SnackBarHost } from "./ui/components/snack_bar_host.slint";
 export { StateLayerArea, StateLayer, Ripple } from "./ui/components/state_layer.slint";
+export { Surface } from "./ui/components/surface.slint";
 export { SegmentedButton } from "./ui/components/segmented_button.slint";
+export { FilledSplitButton, TonalSplitButton, ElevatedSplitButton, OutlineSplitButton } from "./ui/components/split_button.slint";
+export { SwipeToDismissBox, SwipeToDismissBoxValue } from "./ui/components/swipe_to_dismiss.slint";
 export { Switch } from "./ui/components/switch.slint";
-export { TabBar, SecondaryTabBar } from "./ui/components/tab_bar.slint";
+export { TabBar, SecondaryTabBar, ScrollableTabBar, ScrollableSecondaryTabBar } from "./ui/components/tab_bar.slint";
 export { TextButton } from "./ui/components/text_button.slint";
-export { TextField } from "./ui/components/text_field.slint";
-export { TimePickerPopup, Time } from "./ui/components/time_picker.slint";
+export { TextField, OutlinedTextField, SecureTextField, OutlinedSecureTextField } from "./ui/components/text_field.slint";
+export { TimePicker, TimeInput, TimeScroll, TimePickerDialog, VibrantTimePickerDialog, TimePickerDialogContent, VibrantTimePickerDialogContent, TimePickerPopup, Time, TimePickerLayoutType, TimePickerDisplayMode, TimePickerSelection } from "./ui/components/time_picker.slint";
 export { TonalButton } from "./ui/components/tonal_button.slint";
 export { TonalIconButton } from "./ui/components/tonal_icon_button.slint";
-export { ToolTip } from "./ui/components/tooltip.slint";
+export { PlainTooltip, RichTooltip, TooltipBox, TooltipContent, TooltipAnchorPosition, TooltipCaretEdge, ToolTip } from "./ui/components/tooltip.slint";
 export { Vertical } from "./ui/components/vertical.slint";
 export { Modal } from "./ui/components/modal.slint";
 
 // items
 export { ListItem } from "./ui/items/list_item.slint";
 export { NavigationItem, NavigationGroup } from "./ui/items/navigation_item.slint";
-export { MenuItem } from "./ui/items/menu_item.slint";
+export { MenuItem, MenuGroup } from "./ui/items/menu_item.slint";
+export { FabMenuItem } from "./ui/items/fab_menu_item.slint";
 
 // styles
-export { MaterialAnimations } from "./ui/styling/material_animations.slint";
+export { MaterialAnimations, MaterialMotionScheme } from "./ui/styling/material_animations.slint";
 export { MaterialScheme, MaterialSchemes } from "./ui/styling/material_schemes.slint";
 export { MaterialStyleMetrics } from "./ui/styling/material_style_metrics.slint";
 export { MaterialPalette } from "./ui/styling/material_palette.slint";
+export { MaterialTheme } from "./ui/styling/material_theme.slint";
 export { MaterialTypography } from "./ui/styling/material_typography.slint";
+
+// tokens generated by scripts/token-generator from the pinned androidx sources
+export * from "./ui/styling/generated/material_tokens.slint";

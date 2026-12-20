@@ -253,6 +253,28 @@ impl Color {
         <RgbaColor<f32>>::from(hsva).into()
     }
 
+    /// The color's four animation channels, `(alpha, lightness, a, b)` in Oklab —
+    /// the same decomposition androidx.compose.animation.core animates `Color` on.
+    pub(crate) fn oklab_channels(&self) -> [f32; 4] {
+        let oklab = OklabColor::from(RgbaColor::<f32>::from(*self));
+        [oklab.alpha, oklab.l, oklab.a, oklab.b]
+    }
+
+    /// Rebuild a color from `(alpha, lightness, a, b)` Oklab channels — the inverse
+    /// of [`Self::oklab_channels`]. Channels are clamped exactly like
+    /// androidx.compose.animation's `Color.VectorConverter` on the way back:
+    /// alpha to `0..=1`, lightness to `0..=1`, `a`/`b` to `-0.5..=0.5`, then the
+    /// result to sRGB gamut.
+    pub(crate) fn from_oklab_channels(channels: &[f32]) -> Self {
+        RgbaColor::from(OklabColor {
+            alpha: channels[0].clamp(0.0, 1.0),
+            l: channels[1].clamp(0.0, 1.0),
+            a: channels[2].clamp(-0.5, 0.5),
+            b: channels[3].clamp(-0.5, 0.5),
+        })
+        .into()
+    }
+
     /// Converts this color to the Oklch color space.
     ///
     /// Oklch is a perceptually uniform color space with:
@@ -430,8 +452,34 @@ impl Color {
 }
 
 impl InterpolatedPropertyValue for Color {
+    /// Interpolates in Oklab space (`alpha`, `l`, `a`, `b`) — the perceptually uniform
+    /// space androidx.compose.animation.core uses for color animations.
     fn interpolate(&self, target_value: &Self, t: f32) -> Self {
-        target_value.mix(self, t)
+        let from = OklabColor::from(RgbaColor::<f32>::from(*self));
+        let to = OklabColor::from(RgbaColor::<f32>::from(*target_value));
+        // `Color.VectorConverter`'s `convertFromVector` clamps the interpolated
+        // channels (`fastCoerceIn`) — needed for overshooting easings.
+        Self::from_oklab_channels(&[
+            from.alpha + t * (to.alpha - from.alpha),
+            from.l + t * (to.l - from.l),
+            from.a + t * (to.a - from.a),
+            from.b + t * (to.b - from.b),
+        ])
+    }
+
+    /// Color channels are `(alpha, l, a, b)` in Oklab — the same four channels
+    /// androidx.compose.animation.core animates `Color` on.
+    fn channel_count(&self, _target_value: &Self) -> usize {
+        4
+    }
+
+    fn write_channels(&self, _target_value: &Self, out: &mut [f32]) {
+        let oklab = OklabColor::from(RgbaColor::<f32>::from(*self));
+        out[..4].copy_from_slice(&[oklab.alpha, oklab.l, oklab.a, oklab.b]);
+    }
+
+    fn rebuild_from_channels(&self, _target_value: &Self, channels: &[f32]) -> Self {
+        Self::from_oklab_channels(channels)
     }
 }
 
@@ -580,8 +628,8 @@ impl From<OklchColor> for OklabColor {
         let hue_rad = oklch.hue * core::f32::consts::PI / 180.0;
         Self {
             l: oklch.lightness,
-            a: oklch.chroma * hue_rad.cos(),
-            b: oklch.chroma * hue_rad.sin(),
+            a: oklch.chroma * crate::graphics::math::cosf(hue_rad),
+            b: oklch.chroma * crate::graphics::math::sinf(hue_rad),
             alpha: oklch.alpha,
         }
     }
@@ -596,72 +644,33 @@ impl From<OklabColor> for OklchColor {
         let hue = if chroma < ACHROMATIC_CHROMA {
             0.0
         } else {
-            let hue_rad = oklab.b.atan2(oklab.a);
+            let hue_rad = crate::graphics::math::atan2f(oklab.b, oklab.a);
             num_traits::Euclid::rem_euclid(&(hue_rad * 180.0 / core::f32::consts::PI), &360.0)
         };
         Self { lightness: oklab.l, chroma, hue, alpha: oklab.alpha }
     }
 }
 
-/// Convert sRGB component to linear RGB.
-fn srgb_to_linear(c: f32) -> f32 {
-    if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
-}
-
-/// Convert linear RGB component to sRGB.
-fn linear_to_srgb(c: f32) -> f32 {
-    if c <= 0.0031308 { c * 12.92 } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 }
-}
+mod compose_oklab;
 
 impl From<RgbaColor<f32>> for OklabColor {
     fn from(col: RgbaColor<f32>) -> Self {
-        // Convert sRGB to linear RGB
-        let r = srgb_to_linear(col.red);
-        let g = srgb_to_linear(col.green);
-        let b = srgb_to_linear(col.blue);
-
-        // Linear RGB to LMS (using Oklab M1 matrix)
-        let l = 0.41222146 * r + 0.53633255 * g + 0.051445995 * b;
-        let m = 0.2119035 * r + 0.6806995 * g + 0.10739696 * b;
-        let s = 0.08830246 * r + 0.28171885 * g + 0.6299787 * b;
-
-        // Cube root
-        let l_ = l.cbrt();
-        let m_ = m.cbrt();
-        let s_ = s.cbrt();
-
-        // LMS' to Oklab (using M2 matrix)
-        Self {
-            l: 0.21045426 * l_ + 0.7936178 * m_ - 0.004072047 * s_,
-            a: 1.9779985 * l_ - 2.4285922 * m_ + 0.4505937 * s_,
-            b: 0.025904037 * l_ + 0.78277177 * m_ - 0.80867577 * s_,
-            alpha: col.alpha,
-        }
+        // Compose's `Color.convert(ColorSpaces.Oklab)`: sRGB adapted to D50 XYZ
+        // (Bradford), then `Oklab.fromXyz`.
+        let [l, a, b] = compose_oklab::srgb_to_oklab(col.red, col.green, col.blue);
+        Self { l, a, b, alpha: col.alpha }
     }
 }
 
 impl From<OklabColor> for RgbaColor<f32> {
     fn from(oklab: OklabColor) -> Self {
-        // Oklab to LMS' (inverse of M2 matrix)
-        let l_ = oklab.l + 0.39633778 * oklab.a + 0.21580376 * oklab.b;
-        let m_ = oklab.l - 0.105561346 * oklab.a - 0.06385417 * oklab.b;
-        let s_ = oklab.l - 0.08948418 * oklab.a - 1.2914855 * oklab.b;
-
-        // Cube to get LMS
-        let l = l_ * l_ * l_;
-        let m = m_ * m_ * m_;
-        let s = s_ * s_ * s_;
-
-        // LMS to linear RGB (inverse of M1 matrix)
-        let r = 4.0767417 * l - 3.3077116 * m + 0.23096994 * s;
-        let g = -1.268438 * l + 2.6097574 * m - 0.34131938 * s;
-        let b = -0.0041960863 * l - 0.7034186 * m + 1.7076147 * s;
-
-        // Convert linear RGB to sRGB and clamp
+        // `Oklab.toXyz` (clamping `l`/`a`/`b` internally) then XYZ D50 back into
+        // adapted sRGB; the result is clamped to the sRGB gamut.
+        let [r, g, b] = compose_oklab::oklab_to_srgb(oklab.l, oklab.a, oklab.b);
         Self {
-            red: linear_to_srgb(r).clamp(0.0, 1.0),
-            green: linear_to_srgb(g).clamp(0.0, 1.0),
-            blue: linear_to_srgb(b).clamp(0.0, 1.0),
+            red: r.clamp(0.0, 1.0),
+            green: g.clamp(0.0, 1.0),
+            blue: b.clamp(0.0, 1.0),
             alpha: oklab.alpha,
         }
     }
@@ -934,13 +943,21 @@ fn test_brighter_darker() {
 
 #[test]
 fn test_transparent_transition() {
+    // Interpolation happens in Oklab: fading from transparent black to a gray
+    // crosses darker grays, like `lerp`ing Compose's `Color` channels does —
+    // only the alpha tracks `t` 1:1.
     let color = Color::from_argb_f32(0.0, 0.0, 0.0, 0.0);
-    let interpolated = color.interpolate(&Color::from_rgb_f32(0.8, 0.8, 0.8), 0.25);
-    assert_eq!(interpolated, Color::from_argb_f32(0.25, 0.8, 0.8, 0.8));
-    let interpolated = color.interpolate(&Color::from_rgb_f32(0.8, 0.8, 0.8), 0.5);
-    assert_eq!(interpolated, Color::from_argb_f32(0.5, 0.8, 0.8, 0.8));
-    let interpolated = color.interpolate(&Color::from_rgb_f32(0.8, 0.8, 0.8), 0.75);
-    assert_eq!(interpolated, Color::from_argb_f32(0.75, 0.8, 0.8, 0.8));
+    let target = Color::from_rgb_f32(0.8, 0.8, 0.8);
+    for (t, expected) in [(0.25, 0.0961), (0.5, 0.3045), (0.75, 0.5418)] {
+        let interpolated = RgbaColor::<f32>::from(color.interpolate(&target, t));
+        assert!(
+            (interpolated.alpha - t as f32).abs() < 0.01
+                && (interpolated.red - expected).abs() < 0.01
+                && (interpolated.green - expected).abs() < 0.01
+                && (interpolated.blue - expected).abs() < 0.01,
+            "t={t}: {interpolated:?}"
+        );
+    }
 }
 
 #[test]
@@ -1018,6 +1035,72 @@ fn test_rgb_to_oklch() {
     assert!(blue.lightness > 0.4 && blue.lightness < 0.5, "Blue lightness should be ~0.45");
     assert!(blue.chroma > 0.2, "Blue should have significant chroma");
     assert!(blue.hue > 250.0 && blue.hue < 280.0, "Blue hue should be around 264 degrees");
+}
+
+#[test]
+fn test_oklab_compose_reference() {
+    // Reference `(l, a, b)` values computed by `oklab_compose_reference.py` in
+    // this directory — an f32 numpy port of the pinned androidx path verbatim:
+    // `Rgb.eotfFunc` → `Srgb.adapt(D50)` → `Oklab.fromXyz` (commit
+    // 23327507f7fc7d5b19d65fec4b090f60c970079b). The
+    // same constant matrices and operation order are used here, so the (l, a,
+    // b) values are expected to agree to a few ulps; the sRGB round trip gets a
+    // wider 1e-4 bound since `toXyz` clamps out-of-gamut excursions on the way.
+    let cases = [
+        ([1.0, 0.0, 0.0], [0.627951, 0.224828, 0.125792]),
+        ([0.0, 1.0, 0.0], [0.866445, -0.233920, 0.179420]),
+        ([0.0, 0.0, 1.0], [0.451988, -0.032430, -0.311619]),
+        ([1.0, 1.0, 1.0], [0.999997, -0.000033, -0.000098]),
+        ([0.4, 0.2, 0.9], [0.505848, 0.071432, -0.234832]),
+        ([0.5, 0.5, 0.5], [0.598179, -0.000020, -0.000058]),
+        ([0.0, 1.0, 1.0], [0.905398, -0.149464, -0.039490]),
+        ([1.0, 1.0, 0.0], [0.967985, -0.071414, 0.198484]),
+    ];
+    for (rgb, lab) in cases {
+        let oklab = OklabColor::from(RgbaColor::<f32> {
+            red: rgb[0],
+            green: rgb[1],
+            blue: rgb[2],
+            alpha: 1.0,
+        });
+        for (i, expected) in [lab[0], lab[1], lab[2]].iter().enumerate() {
+            let actual = [oklab.l, oklab.a, oklab.b][i];
+            assert!(
+                (actual - expected).abs() < 1e-5,
+                "{rgb:?} channel {i}: {actual} vs {expected}"
+            );
+        }
+        // ...and back to sRGB within a ulp or two.
+        let back = RgbaColor::<f32>::from(oklab);
+        for (i, expected) in rgb.iter().enumerate() {
+            let actual = [back.red, back.green, back.blue][i];
+            assert!((actual - expected).abs() < 1e-4, "{rgb:?} sRGB {i}: {actual} vs {expected}");
+        }
+    }
+}
+
+#[test]
+fn test_interpolate_clamps_overshoot() {
+    // Overshooting easings (t > 1) must clamp the way `Color.VectorConverter`'s
+    // `convertFromVector` does: alpha 0..=1, l 0..=1, a/b ±0.5, then the result
+    // into the sRGB gamut.
+    let black = Color::from_rgb_f32(0.0, 0.0, 0.0);
+    let red = Color::from_rgb_f32(1.0, 0.0, 0.0);
+    let over = RgbaColor::<f32>::from(black.interpolate(&red, 3.0));
+    for c in [over.red, over.green, over.blue, over.alpha] {
+        assert!((0.0..=1.0).contains(&c), "out of gamut: {over:?}");
+    }
+    assert_eq!(over.alpha, 1.0);
+    // The result equals converting the clamped channels.
+    let from = OklabColor::from(RgbaColor::<f32>::from(black));
+    let to = OklabColor::from(RgbaColor::<f32>::from(red));
+    let expected = Color::from_oklab_channels(&[
+        from.alpha + 3.0 * (to.alpha - from.alpha),
+        from.l + 3.0 * (to.l - from.l),
+        from.a + 3.0 * (to.a - from.a),
+        from.b + 3.0 * (to.b - from.b),
+    ]);
+    assert_eq!(over, RgbaColor::<f32>::from(expected));
 }
 
 #[cfg(feature = "ffi")]

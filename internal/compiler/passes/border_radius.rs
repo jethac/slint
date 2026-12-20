@@ -23,7 +23,11 @@ pub fn handle_border_radius(doc: &Document, _diag: &mut BuildDiagnostics) {
     let mut with_corner_radius = HashSet::new();
     doc.visit_all_used_components(|component| {
         recurse_elem_including_sub_components_no_borrow(component, &(), &mut |elem, _| {
-            if is_rectangle(elem) && uses_corner_radius(elem) {
+            // `shape`/`shape-fit` bindings promote the element to the
+            // `BorderRectangle` item, which resolves its outline from the
+            // per-corner radii, so the uniform `border-radius` must reach the
+            // corners for the empty-shape fallback to keep the radius.
+            if is_rectangle(elem) && (uses_corner_radius(elem) || uses_shape(elem)) {
                 with_corner_radius.insert(ByAddress(native_element(elem)));
             }
         })
@@ -59,6 +63,11 @@ fn uses_corner_radius(elem: &ElementRc) -> bool {
                 .binding_cell_including_synthetic(property_name)
                 .is_some_and(|binding| binding.borrow().expression.is_synthetic_debug_hook())
     })
+}
+
+fn uses_shape(elem: &ElementRc) -> bool {
+    let elem = elem.borrow();
+    ["shape", "shape-fit"].iter().any(|property_name| elem.is_binding_set(property_name, true))
 }
 
 /// The element that becomes the native item, shared by all instances of a component:

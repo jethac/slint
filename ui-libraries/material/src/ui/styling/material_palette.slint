@@ -3,6 +3,10 @@
 
 import { Palette } from "std-widgets.slint";
 import { MaterialSchemes, MaterialScheme } from "material_schemes.slint";
+import { ExpressiveLightColorTokens, ColorDarkTokens } from "generated/material_color_tokens.slint";
+import { StateTokens } from "generated/material_state_tokens.slint";
+import { ScrimTokens } from "generated/material_leaf_tokens.slint";
+import { MaterialTheme } from "material_theme.slint";
 
 export global MaterialPalette {
     out property <color> primary: root.scheme.primary;
@@ -56,118 +60,167 @@ export global MaterialPalette {
     out property <color> surface_container_highest: root.scheme.surfaceContainerHighest;
     out property <color> shadow_15: #000000.with_alpha(15%);
     out property <color> shadow_30: #000000.with_alpha(30%);
-    out property <float> state_layer_opacity_hover: 8%;
-    out property <float> state_layer_opacity_focus: 10%;
-    out property <float> state_layer_opacity_press: 10%;
+    out property <float> state_layer_opacity_hover: StateTokens.hover_state_layer_opacity;
+    out property <float> state_layer_opacity_focus: StateTokens.focus_state_layer_opacity;
+    out property <float> state_layer_opacity_press: StateTokens.pressed_state_layer_opacity;
     out property <float> state_layer_opacity_disabled: 12%;
-    out property <float> state_layer_opacity_drag: 16%;
+    out property <float> state_layer_opacity_drag: StateTokens.dragged_state_layer_opacity;
     out property <float> disable_opacity: 38%;
-    out property <color> background_modal: #000000.with_alpha(50%);
+    out property <color> background_modal: root.scrim.with_alpha(ScrimTokens.container_opacity);
 
+    /// `ColorScheme.contentColorFor` (ColorScheme.kt at the pin): the
+    /// on-role paired with a scheme background color. Returns `transparent`
+    /// when no role matches — upstream returns `Color.Unspecified` there
+    /// and the caller falls back to `LocalContentColor.current`.
+    public pure function content-color-for(background: color) -> color {
+        background == root.primary ? root.on_primary :
+        background == root.secondary ? root.on_secondary :
+        background == root.tertiary ? root.on_tertiary :
+        background == root.background ? root.on_background :
+        background == root.error ? root.on_error :
+        background == root.primary_container ? root.on_primary_container :
+        background == root.secondary_container ? root.on_secondary_container :
+        background == root.tertiary_container ? root.on_tertiary_container :
+        background == root.error_container ? root.on_error_container :
+        background == root.inverse_surface ? root.inverse_on_surface :
+        background == root.surface ? root.on_surface :
+        background == root.surface_variant ? root.on_surface_variant :
+        background == root.surface_bright ? root.on_surface :
+        background == root.surface_container ? root.on_surface :
+        background == root.surface_container_high ? root.on_surface :
+        background == root.surface_container_highest ? root.on_surface :
+        background == root.surface_container_low ? root.on_surface :
+        background == root.surface_container_lowest ? root.on_surface :
+        background == root.surface_dim ? root.on_surface :
+        background == root.primary_fixed ? root.on_primary_fixed :
+        background == root.primary_fixed_dim ? root.on_primary_fixed :
+        background == root.secondary_fixed ? root.on_secondary_fixed :
+        background == root.secondary_fixed_dim ? root.on_secondary_fixed :
+        background == root.tertiary_fixed ? root.on_tertiary_fixed :
+        background == root.tertiary_fixed_dim ? root.on_tertiary_fixed :
+        transparent
+    }
+
+    // The schemes the palette resolves to. Light defaults to
+    // `expressiveLightColorScheme()` (ColorScheme.kt) — what
+    // `MaterialExpressiveTheme` uses upstream; dark to `darkColorScheme()`
+    // (there is no expressive dark scheme upstream).
     in property <MaterialSchemes> schemes: {
         light: {
-            primary: rgb(68, 94, 145),
-            surfaceTint: rgb(68, 94, 145),
-            onPrimary: rgb(255, 255, 255),
-            primaryContainer: rgb(216, 226, 255),
-            onPrimaryContainer: rgb(0, 26, 66),
-            secondary: rgb(87, 94, 113),
-            onSecondary: rgb(255, 255, 255),
-            secondaryContainer: rgb(219, 226, 249),
-            onSecondaryContainer: rgb(20, 27, 44),
-            tertiary: rgb(113, 85, 115),
-            onTertiary: rgb(255, 255, 255),
-            tertiaryContainer: rgb(252, 215, 251),
-            onTertiaryContainer: rgb(41, 19, 45),
-            error: rgb(186, 26, 26),
-            onError: rgb(255, 255, 255),
-            errorContainer: rgb(255, 218, 214),
-            onErrorContainer: rgb(65, 0, 2),
-            background: rgb(249, 249, 255),
-            onBackground: rgb(26, 27, 32),
-            surface: rgb(249, 249, 255),
-            onSurface: rgb(26, 27, 32),
-            surfaceVariant: rgb(225, 226, 236),
-            onSurfaceVariant: rgb(68, 71, 79),
-            outline: rgb(117, 119, 127),
-            outlineVariant: rgb(196, 198, 208),
-            shadow: rgb(0, 0, 0),
-            scrim: rgb(0, 0, 0),
-            inverseSurface: rgb(47, 48, 54),
-            inverseOnSurface: rgb(240, 240, 247),
-            inversePrimary: rgb(173, 198, 255),
-            primaryFixed: rgb(216, 226, 255),
-            onPrimaryFixed: rgb(0, 26, 66),
-            primaryFixedDim: rgb(173, 198, 255),
-            onPrimaryFixedVariant: rgb(43, 70, 120),
-            secondaryFixed: rgb(219, 226, 249),
-            onSecondaryFixed: rgb(20, 27, 44),
-            secondaryFixedDim: rgb(191, 198, 220),
-            onSecondaryFixedVariant: rgb(63, 71, 89),
-            tertiaryFixed: rgb(252, 215, 251),
-            onTertiaryFixed: rgb(41, 19, 45),
-            tertiaryFixedDim: rgb(222, 188, 223),
-            onTertiaryFixedVariant: rgb(88, 62, 91),
-            surfaceDim: rgb(217, 217, 224),
-            surfaceBright: rgb(246, 246, 255),
-            surfaceContainerLowest: rgb(255, 255, 255),
-            surfaceContainerLow: rgb(243, 243, 250),
-            surfaceContainer: rgb(238, 237, 244),
-            surfaceContainerHigh: rgb(232, 231, 239),
-            surfaceContainerHighest: rgb(226, 226, 233),
+            // Shadow is Color.Black in ColorScheme.kt — not a token.
+            primary: ExpressiveLightColorTokens.primary,
+            surfaceTint: ExpressiveLightColorTokens.surface_tint,
+            onPrimary: ExpressiveLightColorTokens.on_primary,
+            primaryContainer: ExpressiveLightColorTokens.primary_container,
+            onPrimaryContainer: ExpressiveLightColorTokens.on_primary_container,
+            secondary: ExpressiveLightColorTokens.secondary,
+            onSecondary: ExpressiveLightColorTokens.on_secondary,
+            secondaryContainer: ExpressiveLightColorTokens.secondary_container,
+            onSecondaryContainer: ExpressiveLightColorTokens.on_secondary_container,
+            tertiary: ExpressiveLightColorTokens.tertiary,
+            onTertiary: ExpressiveLightColorTokens.on_tertiary,
+            tertiaryContainer: ExpressiveLightColorTokens.tertiary_container,
+            onTertiaryContainer: ExpressiveLightColorTokens.on_tertiary_container,
+            error: ExpressiveLightColorTokens.error,
+            onError: ExpressiveLightColorTokens.on_error,
+            errorContainer: ExpressiveLightColorTokens.error_container,
+            onErrorContainer: ExpressiveLightColorTokens.on_error_container,
+            background: ExpressiveLightColorTokens.background,
+            onBackground: ExpressiveLightColorTokens.on_background,
+            surface: ExpressiveLightColorTokens.surface,
+            onSurface: ExpressiveLightColorTokens.on_surface,
+            surfaceVariant: ExpressiveLightColorTokens.surface_variant,
+            onSurfaceVariant: ExpressiveLightColorTokens.on_surface_variant,
+            outline: ExpressiveLightColorTokens.outline,
+            outlineVariant: ExpressiveLightColorTokens.outline_variant,
+            shadow: #000000,
+            scrim: ExpressiveLightColorTokens.scrim,
+            inverseSurface: ExpressiveLightColorTokens.inverse_surface,
+            inverseOnSurface: ExpressiveLightColorTokens.inverse_on_surface,
+            inversePrimary: ExpressiveLightColorTokens.inverse_primary,
+            primaryFixed: ExpressiveLightColorTokens.primary_fixed,
+            onPrimaryFixed: ExpressiveLightColorTokens.on_primary_fixed,
+            primaryFixedDim: ExpressiveLightColorTokens.primary_fixed_dim,
+            onPrimaryFixedVariant: ExpressiveLightColorTokens.on_primary_fixed_variant,
+            secondaryFixed: ExpressiveLightColorTokens.secondary_fixed,
+            onSecondaryFixed: ExpressiveLightColorTokens.on_secondary_fixed,
+            secondaryFixedDim: ExpressiveLightColorTokens.secondary_fixed_dim,
+            onSecondaryFixedVariant: ExpressiveLightColorTokens.on_secondary_fixed_variant,
+            tertiaryFixed: ExpressiveLightColorTokens.tertiary_fixed,
+            onTertiaryFixed: ExpressiveLightColorTokens.on_tertiary_fixed,
+            tertiaryFixedDim: ExpressiveLightColorTokens.tertiary_fixed_dim,
+            onTertiaryFixedVariant: ExpressiveLightColorTokens.on_tertiary_fixed_variant,
+            surfaceDim: ExpressiveLightColorTokens.surface_dim,
+            surfaceBright: ExpressiveLightColorTokens.surface_bright,
+            surfaceContainerLowest: ExpressiveLightColorTokens.surface_container_lowest,
+            surfaceContainerLow: ExpressiveLightColorTokens.surface_container_low,
+            surfaceContainer: ExpressiveLightColorTokens.surface_container,
+            surfaceContainerHigh: ExpressiveLightColorTokens.surface_container_high,
+            surfaceContainerHighest: ExpressiveLightColorTokens.surface_container_highest,
         },
         dark: {
-            primary: rgb(173, 198, 255),
-            surfaceTint: rgb(173, 198, 255),
-            onPrimary: rgb(17, 47, 96),
-            primaryContainer: rgb(43, 70, 120),
-            onPrimaryContainer: rgb(216, 226, 255),
-            secondary: rgb(191, 198, 220),
-            onSecondary: rgb(41, 48, 65),
-            secondaryContainer: rgb(63, 71, 89),
-            onSecondaryContainer: rgb(219, 226, 249),
-            tertiary: rgb(222, 188, 223),
-            onTertiary: rgb(64, 40, 67),
-            tertiaryContainer: rgb(88, 62, 91),
-            onTertiaryContainer: rgb(252, 215, 251),
-            error: rgb(255, 180, 171),
-            onError: rgb(105, 0, 5),
-            errorContainer: rgb(147, 0, 10),
-            onErrorContainer: rgb(255, 218, 214),
-            background: rgb(17, 19, 24),
-            onBackground: rgb(226, 226, 233),
-            surface: rgb(17, 19, 24),
-            onSurface: rgb(226, 226, 233),
-            surfaceVariant: rgb(68, 71, 79),
-            onSurfaceVariant: rgb(196, 198, 208),
-            outline: rgb(142, 144, 153),
-            outlineVariant: rgb(68, 71, 79),
-            shadow: rgb(0, 0, 0),
-            scrim: rgb(0, 0, 0),
-            inverseSurface: rgb(226, 226, 233),
-            inverseOnSurface: rgb(47, 48, 54),
-            inversePrimary: rgb(68, 94, 145),
-            primaryFixed: rgb(216, 226, 255),
-            onPrimaryFixed: rgb(0, 26, 66),
-            primaryFixedDim: rgb(173, 198, 255),
-            onPrimaryFixedVariant: rgb(43, 70, 120),
-            secondaryFixed: rgb(219, 226, 249),
-            onSecondaryFixed: rgb(20, 27, 44),
-            secondaryFixedDim: rgb(191, 198, 220),
-            onSecondaryFixedVariant: rgb(63, 71, 89),
-            tertiaryFixed: rgb(252, 215, 251),
-            onTertiaryFixed: rgb(41, 19, 45),
-            tertiaryFixedDim: rgb(222, 188, 223),
-            onTertiaryFixedVariant: rgb(88, 62, 91),
-            surfaceDim: rgb(17, 19, 24),
-            surfaceBright: rgb(55, 57, 62),
-            surfaceContainerLowest: rgb(12, 14, 19),
-            surfaceContainerLow: rgb(26, 27, 32),
-            surfaceContainer: rgb(30, 31, 37),
-            surfaceContainerHigh: rgb(40, 42, 47),
-            surfaceContainerHighest: rgb(51, 53, 58),
+            // Shadow is Color.Black in ColorScheme.kt — not a token.
+            primary: ColorDarkTokens.primary,
+            surfaceTint: ColorDarkTokens.surface_tint,
+            onPrimary: ColorDarkTokens.on_primary,
+            primaryContainer: ColorDarkTokens.primary_container,
+            onPrimaryContainer: ColorDarkTokens.on_primary_container,
+            secondary: ColorDarkTokens.secondary,
+            onSecondary: ColorDarkTokens.on_secondary,
+            secondaryContainer: ColorDarkTokens.secondary_container,
+            onSecondaryContainer: ColorDarkTokens.on_secondary_container,
+            tertiary: ColorDarkTokens.tertiary,
+            onTertiary: ColorDarkTokens.on_tertiary,
+            tertiaryContainer: ColorDarkTokens.tertiary_container,
+            onTertiaryContainer: ColorDarkTokens.on_tertiary_container,
+            error: ColorDarkTokens.error,
+            onError: ColorDarkTokens.on_error,
+            errorContainer: ColorDarkTokens.error_container,
+            onErrorContainer: ColorDarkTokens.on_error_container,
+            background: ColorDarkTokens.background,
+            onBackground: ColorDarkTokens.on_background,
+            surface: ColorDarkTokens.surface,
+            onSurface: ColorDarkTokens.on_surface,
+            surfaceVariant: ColorDarkTokens.surface_variant,
+            onSurfaceVariant: ColorDarkTokens.on_surface_variant,
+            outline: ColorDarkTokens.outline,
+            outlineVariant: ColorDarkTokens.outline_variant,
+            shadow: #000000,
+            scrim: ColorDarkTokens.scrim,
+            inverseSurface: ColorDarkTokens.inverse_surface,
+            inverseOnSurface: ColorDarkTokens.inverse_on_surface,
+            inversePrimary: ColorDarkTokens.inverse_primary,
+            primaryFixed: ColorDarkTokens.primary_fixed,
+            onPrimaryFixed: ColorDarkTokens.on_primary_fixed,
+            primaryFixedDim: ColorDarkTokens.primary_fixed_dim,
+            onPrimaryFixedVariant: ColorDarkTokens.on_primary_fixed_variant,
+            secondaryFixed: ColorDarkTokens.secondary_fixed,
+            onSecondaryFixed: ColorDarkTokens.on_secondary_fixed,
+            secondaryFixedDim: ColorDarkTokens.secondary_fixed_dim,
+            onSecondaryFixedVariant: ColorDarkTokens.on_secondary_fixed_variant,
+            tertiaryFixed: ColorDarkTokens.tertiary_fixed,
+            onTertiaryFixed: ColorDarkTokens.on_tertiary_fixed,
+            tertiaryFixedDim: ColorDarkTokens.tertiary_fixed_dim,
+            onTertiaryFixedVariant: ColorDarkTokens.on_tertiary_fixed_variant,
+            surfaceDim: ColorDarkTokens.surface_dim,
+            surfaceBright: ColorDarkTokens.surface_bright,
+            surfaceContainerLowest: ColorDarkTokens.surface_container_lowest,
+            surfaceContainerLow: ColorDarkTokens.surface_container_low,
+            surfaceContainer: ColorDarkTokens.surface_container,
+            surfaceContainerHigh: ColorDarkTokens.surface_container_high,
+            surfaceContainerHighest: ColorDarkTokens.surface_container_highest,
         },
     };
 
-    property <MaterialScheme> scheme: Palette.color_scheme == ColorScheme.dark ? root.schemes.dark : root.schemes.light;
+    // Opt in to runtime-generated schemes: when `dynamic` is true, every
+    // color role comes from `MaterialTheme` instead of `schemes`.
+    in property <bool> dynamic: false;
+
+    /// The platform reduce-motion preference (`SlintInternal.reduced-motion`)
+    /// as an in-out override, like `Palette.reduced-motion`. Material
+    /// components finish their animations immediately when this is set.
+    in-out property <bool> reduced-motion: Palette.reduced-motion;
+
+    property <MaterialScheme> scheme: root.dynamic ? MaterialTheme.material-scheme
+        : Palette.color_scheme == ColorScheme.dark ? root.schemes.dark : root.schemes.light;
 }

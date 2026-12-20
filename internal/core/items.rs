@@ -23,7 +23,7 @@ When adding an item or a property, it needs to be kept in sync with different pl
 use crate::api::LogicalPosition;
 use crate::cursor::MouseCursorInner;
 use crate::data_transfer::DataTransfer;
-use crate::graphics::{Brush, Color, FontRequest, Image};
+use crate::graphics::{Brush, Color, ElementOutline, FontRequest, Image, ItemBoundaryShape, Shape};
 use crate::input::{
     FocusEvent, FocusEventResult, InputEventFilterResult, InputEventResult, InternalKeyEvent,
     KeyEventResult, KeyEventType, Keys, MouseEvent,
@@ -33,10 +33,11 @@ use crate::item_tree::ItemTreeRc;
 pub use crate::item_tree::{ItemRc, ItemTreeVTable};
 use crate::layout::LayoutInfo;
 use crate::lengths::{
-    LogicalBorderRadius, LogicalLength, LogicalPoint, LogicalRect, LogicalSize, LogicalVector,
-    PointLengths, RectLengths,
+    LogicalBorderRadius, LogicalLength, LogicalPoint, LogicalPx, LogicalRect, LogicalSize,
+    LogicalVector, PointLengths,
 };
 pub use crate::menus::MenuItem;
+use crate::model::Model;
 #[cfg(feature = "rtti")]
 use crate::rtti::*;
 use crate::window::{WindowAdapter, WindowAdapterRc, WindowInner};
@@ -85,6 +86,7 @@ type PointArg = (LogicalPosition,);
 type MenuEntryArg = (MenuEntry,);
 type StringArg = (SharedString,);
 type MenuEntryModel = crate::model::ModelRc<MenuEntry>;
+type FontVariationModel = crate::model::ModelRc<FontVariation>;
 
 #[cfg(all(feature = "ffi", windows))]
 #[macro_export]
@@ -127,6 +129,7 @@ pub enum RenderingResult {
 #[cfg_attr(not(feature = "ffi"), i_slint_core_macros::remove_extern)]
 #[vtable]
 #[repr(C)]
+#[allow(clippy::crate_in_macro_def)]
 pub struct ItemVTable {
     /// This function is called by the run-time after the memory for the item
     /// has been allocated and initialized. It will be called before any user specified
@@ -219,6 +222,14 @@ pub struct ItemVTable {
     ) -> LogicalRect,
 
     pub clips_children: extern "C" fn(core::pin::Pin<VRef<ItemVTable>>) -> bool,
+
+    /// Returns the outline the item contributes for hit-testing, accessibility
+    /// bounds and the focus indicator: the `shape` when the item carries one,
+    /// else the rounded rectangle given by its corner radius. Implementations
+    /// return the default (the empty shape with a zero radius), which bounds
+    /// the item by its rectangle `geometry`.
+    pub boundary_shape:
+        extern "C" fn(core::pin::Pin<VRef<ItemVTable>>, geometry: LogicalRect) -> ItemBoundaryShape,
 }
 
 /// Alias for `vtable::VRef<ItemVTable>` which represent a pointer to a `dyn Item` with
@@ -312,6 +323,10 @@ impl Item for Empty {
     ) -> LogicalRect {
         geometry.size = LogicalSize::zero();
         geometry
+    }
+
+    fn boundary_shape(self: core::pin::Pin<&Self>, _geometry: LogicalRect) -> ItemBoundaryShape {
+        Default::default()
     }
 
     fn clips_children(self: core::pin::Pin<&Self>) -> bool {
@@ -418,6 +433,10 @@ impl Item for Rectangle {
         geometry: LogicalRect,
     ) -> LogicalRect {
         geometry
+    }
+
+    fn boundary_shape(self: core::pin::Pin<&Self>, _geometry: LogicalRect) -> ItemBoundaryShape {
+        Default::default()
     }
 
     fn clips_children(self: core::pin::Pin<&Self>) -> bool {
@@ -535,6 +554,10 @@ impl Item for BasicBorderRectangle {
         geometry
     }
 
+    fn boundary_shape(self: core::pin::Pin<&Self>, _geometry: LogicalRect) -> ItemBoundaryShape {
+        Default::default()
+    }
+
     fn clips_children(self: core::pin::Pin<&Self>) -> bool {
         false
     }
@@ -579,6 +602,8 @@ pub struct BorderRectangle {
     pub border_bottom_left_radius: Property<LogicalLength>,
     pub border_bottom_right_radius: Property<LogicalLength>,
     pub border_color: Property<Brush>,
+    pub shape: Property<Shape>,
+    pub shape_fit: Property<ShapeFit>,
     pub cached_rendering_data: CachedRenderingData,
 }
 
@@ -660,7 +685,11 @@ impl Item for BorderRectangle {
         _self_rc: &ItemRc,
         geometry: LogicalRect,
     ) -> LogicalRect {
-        geometry
+        self.outline().bounds(geometry)
+    }
+
+    fn boundary_shape(self: core::pin::Pin<&Self>, _geometry: LogicalRect) -> ItemBoundaryShape {
+        self.outline().into()
     }
 
     fn clips_children(self: core::pin::Pin<&Self>) -> bool {
@@ -686,6 +715,12 @@ impl RenderBorderRectangle for BorderRectangle {
     }
     fn border_color(self: Pin<&Self>) -> Brush {
         self.border_color()
+    }
+    fn shape(self: Pin<&Self>) -> Shape {
+        self.shape()
+    }
+    fn shape_fit(self: Pin<&Self>) -> ShapeFit {
+        self.shape_fit()
     }
 }
 
@@ -733,6 +768,8 @@ pub struct Clip {
     pub cached_rendering_data: CachedRenderingData,
     pub clip: Property<bool>,
     pub is_visibility_clip: Property<bool>,
+    pub shape: Property<Shape>,
+    pub shape_fit: Property<ShapeFit>,
 }
 
 impl Item for Clip {
@@ -759,11 +796,17 @@ impl Item for Clip {
     ) -> InputEventFilterResult {
         if let Some(pos) = event.position() {
             let geometry = self_rc.geometry();
+            // `pos` is in this item's coordinate space.
             if self.clip()
-                && (pos.x < 0 as Coord
-                    || pos.y < 0 as Coord
-                    || pos.x_length() > geometry.width_length()
-                    || pos.y_length() > geometry.height_length())
+                && !self.element_outline().hit_test(
+                    euclid::rect::<f32, LogicalPx>(
+                        0.,
+                        0.,
+                        geometry.size.width as f32,
+                        geometry.size.height as f32,
+                    ),
+                    euclid::point2(pos.x as f32, pos.y as f32),
+                )
             {
                 return InputEventFilterResult::Intercept;
             }
@@ -823,7 +866,11 @@ impl Item for Clip {
         _self_rc: &ItemRc,
         geometry: LogicalRect,
     ) -> LogicalRect {
-        geometry
+        self.element_outline().bounds(geometry)
+    }
+
+    fn boundary_shape(self: core::pin::Pin<&Self>, _geometry: LogicalRect) -> ItemBoundaryShape {
+        self.element_outline().into()
     }
 
     fn clips_children(self: core::pin::Pin<&Self>) -> bool {
@@ -840,6 +887,12 @@ impl Clip {
             self.border_bottom_left_radius(),
         )
         .max(Default::default())
+    }
+
+    /// The outline children are clipped to: the `shape` when set, else the
+    /// rounded rectangle given by the border properties.
+    pub fn element_outline(self: Pin<&Self>) -> ElementOutline {
+        ElementOutline::new(self.shape(), self.shape_fit(), self.logical_border_radius())
     }
 }
 
@@ -943,6 +996,10 @@ impl Item for Opacity {
         geometry: LogicalRect,
     ) -> LogicalRect {
         geometry
+    }
+
+    fn boundary_shape(self: core::pin::Pin<&Self>, _geometry: LogicalRect) -> ItemBoundaryShape {
+        Default::default()
     }
 
     fn clips_children(self: core::pin::Pin<&Self>) -> bool {
@@ -1080,6 +1137,10 @@ impl Item for Layer {
         geometry
     }
 
+    fn boundary_shape(self: core::pin::Pin<&Self>, _geometry: LogicalRect) -> ItemBoundaryShape {
+        Default::default()
+    }
+
     fn clips_children(self: core::pin::Pin<&Self>) -> bool {
         false
     }
@@ -1194,6 +1255,10 @@ impl Item for Transform {
         geometry
     }
 
+    fn boundary_shape(self: core::pin::Pin<&Self>, _geometry: LogicalRect) -> ItemBoundaryShape {
+        Default::default()
+    }
+
     fn clips_children(self: core::pin::Pin<&Self>) -> bool {
         false
     }
@@ -1248,8 +1313,20 @@ pub struct PropertyAnimation {
     /// Interpolation method for angle properties (which arc / direction to take)
     #[rtti_field]
     pub angle_interpolation: AngleInterpolation,
+    /// The velocity (in the property's units per second, per animation channel) with
+    /// which a `spring(damping_ratio, stiffness)` animation starts; a velocity carried
+    /// over from an interrupted animation takes precedence. `0` starts from rest.
+    #[rtti_field]
+    pub initial_velocity: f32,
+    /// Internal spring settle threshold override (channel units): `<= 0` uses the
+    /// animated type's [`InterpolatedPropertyValue::visibility_threshold`]. Not part
+    /// of the `.slint` `animate` surface — the interpreter sets it for integer-typed
+    /// properties so their springs settle like compiled `int`/`duration` ones.
+    pub visibility_threshold: f32,
 }
 
+// iteration_count and enabled differ from `Default::default()`
+#[allow(clippy::derivable_impls)]
 impl Default for PropertyAnimation {
     fn default() -> Self {
         // Defaults for PropertyAnimation are defined here (for internal Rust code doing programmatic animations)
@@ -1262,6 +1339,8 @@ impl Default for PropertyAnimation {
             easing: Default::default(),
             enabled: true,
             angle_interpolation: Default::default(),
+            initial_velocity: 0.,
+            visibility_threshold: 0.,
         }
     }
 }
@@ -1288,6 +1367,9 @@ pub struct WindowItem {
     pub default_font_family: Property<SharedString>,
     pub default_font_size: Property<LogicalLength>,
     pub default_font_weight: Property<i32>,
+    pub default_font_stretch: Property<f32>,
+    pub default_font_optical_sizing: Property<FontOpticalSizing>,
+    pub default_font_variation_settings: Property<FontVariationModel>,
     pub cached_rendering_data: CachedRenderingData,
 }
 
@@ -1380,6 +1462,10 @@ impl Item for WindowItem {
         geometry
     }
 
+    fn boundary_shape(self: core::pin::Pin<&Self>, _geometry: LogicalRect) -> ItemBoundaryShape {
+        Default::default()
+    }
+
     fn clips_children(self: core::pin::Pin<&Self>) -> bool {
         false
     }
@@ -1419,6 +1505,24 @@ impl WindowItem {
         if font_weight == 0 { None } else { Some(font_weight) }
     }
 
+    pub fn font_stretch(self: Pin<&Self>) -> Option<f32> {
+        let stretch = self.default_font_stretch();
+        if stretch == 0.0 { None } else { Some(stretch) }
+    }
+
+    pub fn font_optical_sizing(self: Pin<&Self>) -> Option<bool> {
+        match self.default_font_optical_sizing() {
+            FontOpticalSizing::Auto => Some(true),
+            FontOpticalSizing::None => Some(false),
+            FontOpticalSizing::Inherit => None,
+        }
+    }
+
+    pub fn font_variation_settings(self: Pin<&Self>) -> Option<FontVariationModel> {
+        let settings = self.default_font_variation_settings();
+        if settings.row_count() == 0 { None } else { Some(settings) }
+    }
+
     pub fn resolved_default_font_size(item_tree: ItemTreeRc) -> LogicalLength {
         let first_item = ItemRc::new_root(item_tree);
         let window_item = next_window_item(&first_item).unwrap();
@@ -1455,16 +1559,31 @@ impl WindowItem {
     /// Creates a new FontRequest that uses the provide local font properties. If they're not set, i.e.
     /// the family is an empty string, or the weight is zero, the corresponding properties are fetched
     /// from the next parent WindowItem.
+    #[allow(clippy::too_many_arguments)]
     pub fn resolved_font_request(
         self_rc: &crate::items::ItemRc,
         local_font_family: SharedString,
         local_font_weight: i32,
         local_font_size: LogicalLength,
         local_letter_spacing: LogicalLength,
+        local_line_height: LogicalLength,
         local_italic: bool,
+        local_font_stretch: f32,
+        local_font_optical_sizing: FontOpticalSizing,
+        local_font_variation_settings: FontVariationModel,
     ) -> FontRequest {
         let Some(window_item_rc) = next_window_item(self_rc) else {
-            return FontRequest::default();
+            return FontRequest {
+                stretch: if local_font_stretch != 0.0 { Some(local_font_stretch) } else { None },
+                optical_sizing: match local_font_optical_sizing {
+                    FontOpticalSizing::Auto => Some(true),
+                    FontOpticalSizing::None => Some(false),
+                    FontOpticalSizing::Inherit => None,
+                },
+                variations: local_font_variation_settings,
+                line_height: (local_line_height.get() > 0 as Coord).then_some(local_line_height),
+                ..Default::default()
+            };
         };
 
         FontRequest {
@@ -1500,7 +1619,40 @@ impl WindowItem {
                 }
             },
             letter_spacing: Some(local_letter_spacing),
+            // A non-positive length means unset; it maps to None rather than collapsing lines.
+            line_height: (local_line_height.get() > 0 as Coord).then_some(local_line_height),
             italic: local_italic,
+            underline: false,
+            strikeout: false,
+            stretch: {
+                if local_font_stretch == 0.0 {
+                    Self::resolve_font_property(
+                        &window_item_rc,
+                        crate::items::WindowItem::font_stretch,
+                    )
+                } else {
+                    Some(local_font_stretch)
+                }
+            },
+            optical_sizing: match local_font_optical_sizing {
+                FontOpticalSizing::Inherit => Self::resolve_font_property(
+                    &window_item_rc,
+                    crate::items::WindowItem::font_optical_sizing,
+                ),
+                FontOpticalSizing::Auto => Some(true),
+                FontOpticalSizing::None => Some(false),
+            },
+            variations: {
+                if local_font_variation_settings.row_count() == 0 {
+                    Self::resolve_font_property(
+                        &window_item_rc,
+                        crate::items::WindowItem::font_variation_settings,
+                    )
+                    .unwrap_or_default()
+                } else {
+                    local_font_variation_settings
+                }
+            },
         }
     }
 
@@ -1728,6 +1880,10 @@ impl Item for ContextMenu {
         geometry
     }
 
+    fn boundary_shape(self: core::pin::Pin<&Self>, _geometry: LogicalRect) -> ItemBoundaryShape {
+        Default::default()
+    }
+
     fn clips_children(self: core::pin::Pin<&Self>) -> bool {
         false
     }
@@ -1795,6 +1951,8 @@ pub struct BoxShadow {
     pub border_top_right_radius: Property<LogicalLength>,
     pub border_bottom_left_radius: Property<LogicalLength>,
     pub border_bottom_right_radius: Property<LogicalLength>,
+    pub shape: Property<Shape>,
+    pub shape_fit: Property<ShapeFit>,
     // Shadow specific properties
     pub offset_x: Property<LogicalLength>,
     pub offset_y: Property<LogicalLength>,
@@ -1814,6 +1972,12 @@ impl BoxShadow {
             self.border_bottom_left_radius(),
         )
         .max(Default::default())
+    }
+
+    /// The outline the shadow is cast for: the `shape` when set, else the
+    /// rounded rectangle given by the border radius properties.
+    pub fn element_outline(self: Pin<&Self>) -> ElementOutline {
+        ElementOutline::new(self.shape(), self.shape_fit(), self.logical_border_radius())
     }
 }
 
@@ -1921,6 +2085,10 @@ impl Item for BoxShadow {
                 self.spread(),
             )
         }
+    }
+
+    fn boundary_shape(self: core::pin::Pin<&Self>, _geometry: LogicalRect) -> ItemBoundaryShape {
+        Default::default()
     }
 
     fn clips_children(self: core::pin::Pin<&Self>) -> bool {
@@ -2046,6 +2214,10 @@ impl Item for BackdropBlur {
         geometry.outer_rect(euclid::SideOffsets2D::from_length_all_same(margin))
     }
 
+    fn boundary_shape(self: core::pin::Pin<&Self>, _geometry: LogicalRect) -> ItemBoundaryShape {
+        Default::default()
+    }
+
     fn clips_children(self: core::pin::Pin<&Self>) -> bool {
         false
     }
@@ -2058,6 +2230,158 @@ impl ItemConsts for BackdropBlur {
 
 declare_item_vtable! {
     fn slint_get_BackdropBlurVTable() -> BackdropBlurVTable for BackdropBlur
+}
+
+/// The implementation of the `ElevationShadow` element
+#[repr(C)]
+#[derive(FieldOffsets, Default, SlintElement)]
+#[pin]
+pub struct ElevationShadow {
+    pub border_top_left_radius: Property<LogicalLength>,
+    pub border_top_right_radius: Property<LogicalLength>,
+    pub border_bottom_left_radius: Property<LogicalLength>,
+    pub border_bottom_right_radius: Property<LogicalLength>,
+    pub shape: Property<Shape>,
+    pub shape_fit: Property<ShapeFit>,
+    // Shadow specific properties
+    pub elevation: Property<LogicalLength>,
+    pub ambient_shadow_color: Property<Color>,
+    pub spot_shadow_color: Property<Color>,
+    // Bound to the caster's opacity: the umbra shows through translucent
+    // casters (Skia `DrawShadowFlags::kTransparentOccluder`).
+    pub caster_alpha: Property<f32>,
+    pub cached_rendering_data: CachedRenderingData,
+}
+
+impl ElevationShadow {
+    pub fn logical_border_radius(self: Pin<&Self>) -> LogicalBorderRadius {
+        LogicalBorderRadius::from_lengths(
+            self.border_top_left_radius(),
+            self.border_top_right_radius(),
+            self.border_bottom_right_radius(),
+            self.border_bottom_left_radius(),
+        )
+    }
+
+    /// The outline the shadow is cast for: the `shape` when set, else the
+    /// rounded rectangle given by the border radius properties.
+    pub fn element_outline(self: Pin<&Self>) -> ElementOutline {
+        ElementOutline::new(self.shape(), self.shape_fit(), self.logical_border_radius())
+    }
+}
+
+impl Item for ElevationShadow {
+    fn init(self: Pin<&Self>, _self_rc: &ItemRc) {}
+
+    fn deinit(self: Pin<&Self>, _window_adapter: &Rc<dyn WindowAdapter>) {}
+
+    fn layout_info(
+        self: Pin<&Self>,
+        _orientation: Orientation,
+        _cross_axis_constraint: Coord,
+        _window_adapter: &Rc<dyn WindowAdapter>,
+        _self_rc: &ItemRc,
+    ) -> LayoutInfo {
+        LayoutInfo { stretch: 1., ..LayoutInfo::default() }
+    }
+
+    fn input_event_filter_before_children(
+        self: Pin<&Self>,
+        _: &MouseEvent,
+        _window_adapter: &Rc<dyn WindowAdapter>,
+        _self_rc: &ItemRc,
+        _: &mut MouseCursorInner,
+    ) -> InputEventFilterResult {
+        InputEventFilterResult::ForwardAndIgnore
+    }
+
+    fn input_event(
+        self: Pin<&Self>,
+        _: &MouseEvent,
+        _window_adapter: &Rc<dyn WindowAdapter>,
+        _self_rc: &ItemRc,
+        _: &mut MouseCursorInner,
+    ) -> InputEventResult {
+        InputEventResult::EventIgnored
+    }
+
+    fn capture_key_event(
+        self: Pin<&Self>,
+        _: &InternalKeyEvent,
+        _window_adapter: &Rc<dyn WindowAdapter>,
+        _self_rc: &ItemRc,
+    ) -> KeyEventResult {
+        KeyEventResult::EventIgnored
+    }
+
+    fn key_event(
+        self: Pin<&Self>,
+        _: &InternalKeyEvent,
+        _window_adapter: &Rc<dyn WindowAdapter>,
+        _self_rc: &ItemRc,
+    ) -> KeyEventResult {
+        KeyEventResult::EventIgnored
+    }
+
+    fn focus_event(
+        self: Pin<&Self>,
+        _: &FocusEvent,
+        _window_adapter: &Rc<dyn WindowAdapter>,
+        _self_rc: &ItemRc,
+    ) -> FocusEventResult {
+        FocusEventResult::FocusIgnored
+    }
+
+    fn render(
+        self: Pin<&Self>,
+        backend: &mut ItemRendererRef,
+        self_rc: &ItemRc,
+        size: LogicalSize,
+    ) -> RenderingResult {
+        (*backend).draw_elevation_shadow(self, self_rc, size);
+        RenderingResult::ContinueRenderingChildren
+    }
+
+    #[allow(clippy::unnecessary_cast)] // Coord
+    fn bounding_rect(
+        self: core::pin::Pin<&Self>,
+        _window_adapter: &Rc<dyn WindowAdapter>,
+        _self_rc: &ItemRc,
+        geometry: LogicalRect,
+    ) -> LogicalRect {
+        // `GetLocalBounds`: ambient outset + spot outset and offset, in item
+        // space. The caster's window transform isn't known here, so the light
+        // is assumed at the canonical top-center — spot offsets are bounded
+        // by the 0.95 zRatio pin, which keeps this conservative in practice.
+        crate::graphics::shadow::shadow_local_bounds(
+            geometry.cast(),
+            &crate::graphics::shadow::Affine::IDENTITY,
+            self.elevation().get() as f32,
+            [0., 0., 500.],
+            800.,
+        )
+        .cast()
+    }
+
+    fn boundary_shape(
+        self: core::pin::Pin<&Self>,
+        _geometry: LogicalRect,
+    ) -> crate::graphics::ItemBoundaryShape {
+        Default::default()
+    }
+
+    fn clips_children(self: core::pin::Pin<&Self>) -> bool {
+        false
+    }
+}
+
+impl ItemConsts for ElevationShadow {
+    const cached_rendering_data_offset: const_field_offset::FieldOffset<Self, CachedRenderingData> =
+        Self::FIELD_OFFSETS.cached_rendering_data().as_unpinned_projection();
+}
+
+declare_item_vtable! {
+    fn slint_get_ElevationShadowVTable() -> ElevationShadowVTable for ElevationShadow
 }
 
 declare_item_vtable! {
@@ -2244,6 +2568,10 @@ impl Item for TooltipArea {
         geometry: LogicalRect,
     ) -> LogicalRect {
         geometry
+    }
+
+    fn boundary_shape(self: core::pin::Pin<&Self>, _geometry: LogicalRect) -> ItemBoundaryShape {
+        Default::default()
     }
 
     fn clips_children(self: core::pin::Pin<&Self>) -> bool {

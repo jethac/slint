@@ -194,7 +194,10 @@ pub enum BuiltinNamespace {
     Math,
     Key,
     FontWeight,
+    FontStretch,
     MouseCursor,
+    MaterialColors,
+    Shapes,
     SlintInternal,
 }
 
@@ -279,8 +282,17 @@ impl LookupObject for LookupResult {
             LookupResult::Namespace(BuiltinNamespace::FontWeight) => {
                 FontWeightLookup.for_each_entry(ctx, f)
             }
+            LookupResult::Namespace(BuiltinNamespace::FontStretch) => {
+                FontStretchLookup.for_each_entry(ctx, f)
+            }
             LookupResult::Namespace(BuiltinNamespace::MouseCursor) => {
                 MouseCursorSpecific.for_each_entry(ctx, f)
+            }
+            LookupResult::Namespace(BuiltinNamespace::MaterialColors) => {
+                MaterialColorsFunctions.for_each_entry(ctx, f)
+            }
+            LookupResult::Namespace(BuiltinNamespace::Shapes) => {
+                ShapesFunctions.for_each_entry(ctx, f)
             }
             LookupResult::Namespace(BuiltinNamespace::SlintInternal) => {
                 SlintInternal.for_each_entry(ctx, f)
@@ -302,9 +314,16 @@ impl LookupObject for LookupResult {
             LookupResult::Namespace(BuiltinNamespace::FontWeight) => {
                 FontWeightLookup.lookup(ctx, name)
             }
+            LookupResult::Namespace(BuiltinNamespace::FontStretch) => {
+                FontStretchLookup.lookup(ctx, name)
+            }
             LookupResult::Namespace(BuiltinNamespace::MouseCursor) => {
                 MouseCursorSpecific.lookup(ctx, name)
             }
+            LookupResult::Namespace(BuiltinNamespace::MaterialColors) => {
+                MaterialColorsFunctions.lookup(ctx, name)
+            }
+            LookupResult::Namespace(BuiltinNamespace::Shapes) => ShapesFunctions.lookup(ctx, name),
             LookupResult::Namespace(BuiltinNamespace::SlintInternal) => {
                 SlintInternal.lookup(ctx, name)
             }
@@ -1052,6 +1071,29 @@ impl LookupObject for EasingSpecific {
     }
 }
 
+struct FontStretchLookup;
+impl LookupObject for FontStretchLookup {
+    fn for_each_entry<R>(
+        &self,
+        _ctx: &LookupCtx,
+        f: &mut impl FnMut(&SmolStr, LookupResult) -> Option<R>,
+    ) -> Option<R> {
+        // The CSS font-stretch keyword values, expressed as percentages.
+        let mut stretch = |n, v: f64| {
+            f(&SmolStr::new_static(n), Expression::NumberLiteral(v, Unit::Percent).into())
+        };
+        None.or_else(|| stretch("ultra-condensed", 50.0))
+            .or_else(|| stretch("extra-condensed", 62.5))
+            .or_else(|| stretch("condensed", 75.0))
+            .or_else(|| stretch("semi-condensed", 87.5))
+            .or_else(|| stretch("normal", 100.0))
+            .or_else(|| stretch("semi-expanded", 112.5))
+            .or_else(|| stretch("expanded", 125.0))
+            .or_else(|| stretch("extra-expanded", 150.0))
+            .or_else(|| stretch("ultra-expanded", 200.0))
+    }
+}
+
 struct FontWeightLookup;
 impl LookupObject for FontWeightLookup {
     fn for_each_entry<R>(
@@ -1220,6 +1262,17 @@ impl LookupObject for SlintInternal {
         })
         .or_else(|| {
             f(
+                "reduced-motion",
+                Expression::FunctionCall {
+                    function: BuiltinFunction::ReducedMotion.into(),
+                    arguments: Vec::new(),
+                    source_location: sl(),
+                }
+                .into(),
+            )
+        })
+        .or_else(|| {
+            f(
                 "use-24-hour-format",
                 Expression::FunctionCall {
                     function: BuiltinFunction::Use24HourFormat.into(),
@@ -1238,6 +1291,22 @@ impl LookupObject for SlintInternal {
     }
 }
 
+struct MaterialColorsFunctions;
+impl LookupObject for MaterialColorsFunctions {
+    fn for_each_entry<R>(
+        &self,
+        _ctx: &LookupCtx,
+        f: &mut impl FnMut(&SmolStr, LookupResult) -> Option<R>,
+    ) -> Option<R> {
+        let mut f = |n, e| f(&SmolStr::new_static(n), LookupResult::from(e));
+        None.or_else(|| f("color-scheme", BuiltinFunction::MaterialColorScheme))
+            .or_else(|| f("platform-color-scheme", BuiltinFunction::MaterialPlatformColorScheme))
+            .or_else(|| f("seed-from-image", BuiltinFunction::MaterialSeedFromImage))
+            .or_else(|| f("platform-accent-color", BuiltinFunction::AccentColor))
+            .or_else(|| f("platform-contrast-level", BuiltinFunction::PlatformContrastLevel))
+    }
+}
+
 struct ColorFunctions;
 impl LookupObject for ColorFunctions {
     fn for_each_entry<R>(
@@ -1250,6 +1319,49 @@ impl LookupObject for ColorFunctions {
             .or_else(|| f("rgba", BuiltinMacroFunction::Rgb))
             .or_else(|| f("hsv", BuiltinMacroFunction::Hsv))
             .or_else(|| f("oklch", BuiltinMacroFunction::Oklch))
+    }
+}
+
+/// The `Shapes` global namespace: constructors and transforms producing `shape`
+/// values, mirroring `Shapes.*` in the design and `RoundedPolygon`'s Kotlin API.
+struct ShapesFunctions;
+impl LookupObject for ShapesFunctions {
+    fn for_each_entry<R>(
+        &self,
+        _ctx: &LookupCtx,
+        f: &mut impl FnMut(&SmolStr, LookupResult) -> Option<R>,
+    ) -> Option<R> {
+        let b = |e: BuiltinFunction| LookupResult::from(e);
+        None.or_else(|| f(&SmolStr::new_static("polygon"), b(BuiltinFunction::ShapesPolygon)))
+            .or_else(|| {
+                f(
+                    &SmolStr::new_static("polygon-per-vertex"),
+                    b(BuiltinFunction::ShapesPolygonPerVertex),
+                )
+            })
+            .or_else(|| {
+                f(&SmolStr::new_static("regular-polygon"), b(BuiltinFunction::ShapesRegularPolygon))
+            })
+            .or_else(|| {
+                f(
+                    &SmolStr::new_static("regular-polygon-per-vertex"),
+                    b(BuiltinFunction::ShapesRegularPolygonPerVertex),
+                )
+            })
+            .or_else(|| f(&SmolStr::new_static("rectangle"), b(BuiltinFunction::ShapesRectangle)))
+            .or_else(|| f(&SmolStr::new_static("circle"), b(BuiltinFunction::ShapesCircle)))
+            .or_else(|| f(&SmolStr::new_static("star"), b(BuiltinFunction::ShapesStar)))
+            .or_else(|| f(&SmolStr::new_static("pill"), b(BuiltinFunction::ShapesPill)))
+            .or_else(|| f(&SmolStr::new_static("pill-star"), b(BuiltinFunction::ShapesPillStar)))
+            .or_else(|| f(&SmolStr::new_static("custom"), b(BuiltinFunction::ShapesCustom)))
+            .or_else(|| f(&SmolStr::new_static("normalized"), b(BuiltinFunction::ShapesNormalized)))
+            .or_else(|| f(&SmolStr::new_static("rotated"), b(BuiltinFunction::ShapesRotated)))
+            .or_else(|| f(&SmolStr::new_static("scaled"), b(BuiltinFunction::ShapesScaled)))
+            .or_else(|| f(&SmolStr::new_static("translated"), b(BuiltinFunction::ShapesTranslated)))
+            .or_else(|| f(&SmolStr::new_static("morph"), b(BuiltinFunction::ShapesMorph)))
+            .or_else(|| {
+                f(&SmolStr::new_static("path"), LookupResult::from(BuiltinMacroFunction::ShapePath))
+            })
     }
 }
 
@@ -1288,6 +1400,7 @@ impl LookupObject for BuiltinNamespaceLookup {
             .or_else(|| f("Math", LookupResult::Namespace(BuiltinNamespace::Math)))
             .or_else(|| f("Key", LookupResult::Namespace(BuiltinNamespace::Key)))
             .or_else(|| f("FontWeight", LookupResult::Namespace(BuiltinNamespace::FontWeight)))
+            .or_else(|| f("FontStretch", LookupResult::Namespace(BuiltinNamespace::FontStretch)))
             .or_else(|| {
                 if ctx.type_register.expose_internal_types {
                     f("SlintInternal", LookupResult::Namespace(BuiltinNamespace::SlintInternal))
@@ -1296,6 +1409,10 @@ impl LookupObject for BuiltinNamespaceLookup {
                 }
             })
             .or_else(|| f("MouseCursor", LookupResult::Namespace(BuiltinNamespace::MouseCursor)))
+            .or_else(|| {
+                f("MaterialColors", LookupResult::Namespace(BuiltinNamespace::MaterialColors))
+            })
+            .or_else(|| f("Shapes", LookupResult::Namespace(BuiltinNamespace::Shapes)))
     }
 }
 

@@ -559,6 +559,10 @@ pub struct WinitWindowAdapter {
     macos_color_observer: OnceCell<
         objc2::rc::Retained<objc2::runtime::ProtocolObject<dyn objc2::runtime::NSObjectProtocol>>,
     >,
+    #[cfg(target_os = "macos")]
+    macos_contrast_observer: OnceCell<
+        objc2::rc::Retained<objc2::runtime::ProtocolObject<dyn objc2::runtime::NSObjectProtocol>>,
+    >,
 
     // The component owns the menu item tree, which reaches this adapter through the globals. Holding
     // it weakly here keeps the adapter out of that ownership cycle.
@@ -631,6 +635,8 @@ impl WinitWindowAdapter {
             window_event_filter: Cell::new(None),
             #[cfg(target_os = "macos")]
             macos_color_observer: OnceCell::new(),
+            #[cfg(target_os = "macos")]
+            macos_contrast_observer: OnceCell::new(),
             #[cfg(muda)]
             menubar_weak: Default::default(),
             #[cfg(muda)]
@@ -814,6 +820,9 @@ impl WinitWindowAdapter {
         #[cfg(target_os = "windows")]
         subclass_window_for_transparent_erase(&*winit_window, self.self_weak.clone());
 
+        #[cfg(target_os = "windows")]
+        crate::install_setting_change_subclass(&winit_window);
+
         // Push the host shell's color scheme and accent color to the SlintContext.
         // With `xdg_desktop_settings` the backend-wide portal watcher (spawned in
         // `Backend::bind_context`) is responsible for that; we only echo the
@@ -839,6 +848,7 @@ impl WinitWindowAdapter {
                 #[cfg(target_os = "macos")]
                 self.setup_macos_color_observer();
                 self.set_accent_color(Self::query_system_accent_color());
+                self.set_contrast_preference(Self::query_system_contrast_preference());
             }
         }
 
@@ -1345,6 +1355,57 @@ impl WinitWindowAdapter {
         }
     }
 
+    pub fn set_contrast_preference(&self, preference: f32) {
+        WindowInner::from_pub(self.window()).context().set_contrast_preference(preference);
+    }
+
+    /// Queries the operating system's contrast preference and maps it to
+    /// Slint's continuous contrast level in the range -1 to 1. The binary
+    /// high-contrast accessibility settings report 1, everything else 0.
+    /// On Linux the XDG settings watcher pushes `org.freedesktop.appearance
+    /// contrast` instead.
+    fn query_system_contrast_preference() -> f32 {
+        core::cfg_select! {
+            target_os = "windows" => {
+                use windows::Win32::UI::{
+                    Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},
+                    WindowsAndMessaging::{SPI_GETHIGHCONTRAST, SystemParametersInfoW},
+                };
+
+                let mut hc = HIGHCONTRASTW::default();
+                let ok = unsafe {
+                    SystemParametersInfoW(
+                        SPI_GETHIGHCONTRAST,
+                        core::mem::size_of::<HIGHCONTRASTW>() as u32,
+                        Some(&mut hc as *mut HIGHCONTRASTW as *mut core::ffi::c_void),
+                        Default::default(),
+                    )
+                };
+                if ok.is_ok() && (hc.dwFlags & HCF_HIGHCONTRASTON).0 != 0 {
+                    return 1.0;
+                }
+                0.0
+            }
+            target_os = "macos" => {
+                if objc2_app_kit::NSWorkspace::sharedWorkspace()
+                    .accessibilityDisplayShouldIncreaseContrast()
+                {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
+            _ => {
+                0.0
+            }
+        }
+    }
+
+    /// Re-query the system contrast preference. Called on theme changes.
+    pub fn update_contrast_preference(&self) {
+        self.set_contrast_preference(Self::query_system_contrast_preference());
+    }
+
     pub fn set_color_scheme(&self, scheme: ColorScheme) {
         WindowInner::from_pub(self.window()).context().set_color_scheme(scheme);
 
@@ -1507,6 +1568,28 @@ impl WinitWindowAdapter {
                 )
         };
         let _ = self.macos_color_observer.set(observer);
+
+        // The increase-contrast accessibility toggle is a workspace
+        // notification, not a system-colors one. The
+        // NSWorkspaceAccessibilityDisplayShouldIncreaseContrastDidChangeNotification
+        // constant is not exposed by objc2-app-kit, but notification names
+        // are NSString values.
+        let self_weak = self.self_weak.clone();
+        let block =
+            block2::RcBlock::new(move |_: core::ptr::NonNull<objc2_foundation::NSNotification>| {
+                if let Some(adapter) = self_weak.upgrade() {
+                    adapter.update_contrast_preference();
+                }
+            });
+        let name = objc2_foundation::NSString::from_str(
+            "NSWorkspaceAccessibilityDisplayShouldIncreaseContrastDidChangeNotification",
+        );
+        let observer = unsafe {
+            objc2_app_kit::NSWorkspace::sharedWorkspace()
+                .notificationCenter()
+                .addObserverForName_object_queue_usingBlock(Some(&name), None, None, &block)
+        };
+        let _ = self.macos_contrast_observer.set(observer);
     }
 
     pub fn activation_changed(&self, is_active: bool) -> Result<(), PlatformError> {
@@ -1983,6 +2066,12 @@ impl WinitWindowAdapter {
                 };
                 target.dispatch_internal_event(ev);
             }
+            WinitWindowEvent::Moved(..) => {
+                // The elevation-shadow light is derived from the display
+                // geometry — the window's monitor and its position on it —
+                // both of which a move can change.
+                self.request_redraw();
+            }
             WinitWindowEvent::ScaleFactorChanged { scale_factor, surface_size_writer } => {
                 if std::env::var("SLINT_SCALE_FACTOR").is_err() {
                     self.window().dispatch_event_with_result(
@@ -1995,6 +2084,8 @@ impl WinitWindowAdapter {
                     }
                     // TODO: otherwise send a resize event or try to keep the logical size the same.
                 }
+                // The display scale factor feeds the elevation-shadow light.
+                self.request_redraw();
             }
             WinitWindowEvent::ThemeChanged(theme) => {
                 self.set_color_scheme(match theme {
@@ -2002,6 +2093,7 @@ impl WinitWindowAdapter {
                     winit::window::Theme::Light => ColorScheme::Light,
                 });
                 self.update_accent_color();
+                self.update_contrast_preference();
             }
             WinitWindowEvent::Occluded(occluded) => {
                 self.renderer.occluded(*occluded);
@@ -2474,6 +2566,21 @@ impl WindowAdapter for WinitWindowAdapter {
                     }
                 })
             }
+        }
+    }
+
+    fn display_geometry(&self) -> Option<(PhysicalSize, corelib::api::PhysicalPosition)> {
+        match &*self.winit_window_or_none.borrow() {
+            WinitWindowOrNone::HasWindow { window, .. } => {
+                let monitor = window.current_monitor()?;
+                let position = window.outer_position().ok()?;
+                let size = monitor.size();
+                Some((
+                    corelib::api::PhysicalSize::new(size.width, size.height),
+                    corelib::api::PhysicalPosition::new(position.x, position.y),
+                ))
+            }
+            WinitWindowOrNone::None(_) => None,
         }
     }
 
@@ -3155,6 +3262,14 @@ impl Drop for WinitWindowAdapter {
         if let Some(observer) = self.macos_color_observer.get() {
             unsafe {
                 objc2_foundation::NSNotificationCenter::defaultCenter()
+                    .removeObserver((*observer).as_ref());
+            }
+        }
+        #[cfg(target_os = "macos")]
+        if let Some(observer) = self.macos_contrast_observer.get() {
+            unsafe {
+                objc2_app_kit::NSWorkspace::sharedWorkspace()
+                    .notificationCenter()
                     .removeObserver((*observer).as_ref());
             }
         }

@@ -78,6 +78,20 @@ macro_rules! for_each_enums {
                 Elide,
             }
 
+            /// This enum describes whether a variable font's optical-size axis (`opsz`)
+            /// tracks the rendered font size automatically, like the CSS
+            /// `font-optical-sizing` property.
+            pub enum FontOpticalSizing {
+                /// The setting is not specified here and resolves to the window's
+                /// `default-font-optical-sizing`, or `auto` when that is unset too.
+                Inherit,
+                /// The `opsz` axis is set to the font's used size.
+                Auto,
+                /// The `opsz` axis is not set automatically; it keeps the font's
+                /// default value unless set via `font-variation-settings`.
+                None,
+            }
+
             /// This enum describes the positioning of a text stroke relative to the border of the glyphs in a `Text` or `StyledText` element.
             #[non_exhaustive]
             #[since("1.6")]
@@ -292,6 +306,31 @@ macro_rules! for_each_enums {
                 NwseResize,
                 //zoom_in,
                 //zoom_out,
+            }
+
+            /// This enum defines how the outline of a `shape` property shall be scaled into an
+            /// element's geometry. The outline's own coordinate space is fitted into the
+            /// element's bounds much like `ImageFit` fits an image's source dimensions.
+            #[non_exhaustive]
+            enum ShapeFit {
+                /// The shape's bounding box is scaled independently in width and height to
+                /// exactly fill the element's bounds.
+                Fill,
+                /// The shape is scaled uniformly so that its bounding box is entirely
+                /// contained in the element's bounds, preserving the aspect ratio.
+                Contain,
+                /// The shape is scaled uniformly so that its bounding box covers the
+                /// element's bounds, preserving the aspect ratio. Parts of the outline
+                /// outside the bounds are clipped when the element clips.
+                Cover,
+                /// The shape's normalized (0,0)-(1,1) coordinate space is scaled
+                /// independently in width and height to the element's bounds and the
+                /// result centered on the outline's bounding box — the mapping
+                /// Compose's `RoundedPolygon.toShape()` applies to `MaterialShapes`.
+                /// Unlike `fill`, an outline that doesn't span the full normalized
+                /// square keeps its inset; a shape not authored in normalized space
+                /// is scaled by the element's size.
+                Normalized,
             }
 
             /// This enum defines how the source image or path shall fit into an `Image` or `Path` element.
@@ -738,6 +777,55 @@ macro_rules! for_each_enums {
                 /// A link to the source data is created at the target; neither side gives
                 /// up ownership.
                 Link,
+            }
+
+            /// The variants of a Material Design dynamic color scheme, as defined by the
+            /// `Variant` enum of material-color-utilities. Each variant chooses the palettes'
+            /// hues and chromas differently from the seed color.
+            // (on purpose not #[non_exhaustive]): the list is closed by the Java reference
+            pub enum MaterialSchemeVariant {
+                /// All colors are grayscale, no chroma.
+                Monochrome,
+                /// Close to grayscale, a hint of chroma.
+                Neutral,
+                /// Pastel colors, high chroma palettes. The default on Android.
+                TonalSpot,
+                /// Pastel colors, high chroma palettes, more colorful than TonalSpot.
+                Vibrant,
+                /// A rotation of the seed hue with high chroma.
+                Expressive,
+                /// Almost identical to the seed color.
+                Fidelity,
+                /// Like `Fidelity`, but the seed's chroma is allowed to win over the variant's.
+                Content,
+                /// A linear sampling of hues across the spectrum.
+                Rainbow,
+                /// A second hue 72 degrees from the seed.
+                FruitSalad,
+                /// The Content Management Framework scheme.
+                Cmf,
+            }
+
+            /// The version of the Material Design color specification a dynamic scheme follows,
+            /// as defined by `ColorSpec.SpecVersion` of material-color-utilities.
+            // (on purpose not #[non_exhaustive]): the list is closed by the Java reference
+            pub enum MaterialSpecVersion {
+                /// The 2021 Material You specification.
+                Spec2021,
+                /// The 2025 Expressive specification.
+                Spec2025,
+                /// The 2026 specification.
+                Spec2026,
+            }
+
+            /// The platform a Material Design dynamic scheme is intended for, as defined by
+            /// `DynamicScheme.Platform` of material-color-utilities.
+            // (on purpose not #[non_exhaustive]): the list is closed by the Java reference
+            pub enum MaterialSchemePlatform {
+                /// Phones and other touchscreen devices.
+                Phone,
+                /// Watches, which dim and simplify some roles.
+                Watch,
             }
 
             /// This enum describes the detected operating system types.

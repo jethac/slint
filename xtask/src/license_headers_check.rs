@@ -508,6 +508,8 @@ static LICENSE_LOCATION_FOR_FILE: LazyLock<Vec<(regex::Regex, LicenseLocation)>>
             ("(^|/)uv\\.lock$", LicenseLocation::NoLicense),
             ("^demos/.*/zephyr/VERSION$", LicenseLocation::NoLicense),
             ("^examples/mcu-board-support/pico2_st7789/rp_pico2.rs$", LicenseLocation::NoLicense), // third-party file
+            ("^tests/shapes/src/androidx/", LicenseLocation::NoLicense), // vendored third-party sources (Apache-2.0, annotated in REUSE.toml)
+            ("^ui-libraries/material/parity/compose/vendor/", LicenseLocation::NoLicense), // third-party: verbatim material-color-utilities
             // filename based matches:
             (
                 "(^|/)CMakeLists\\.txt$",
@@ -516,6 +518,8 @@ static LICENSE_LOCATION_FOR_FILE: LazyLock<Vec<(regex::Regex, LicenseLocation)>>
             ("(^|/)Cargo\\.toml$", LicenseLocation::Crate),
             ("(^|/)Dockerfile", LicenseLocation::Tag(LicenseTagStyle::shell_comment_style())),
             ("(^|/)Doxyfile$", LicenseLocation::Tag(LicenseTagStyle::shell_comment_style())),
+            ("(^|/)gradlew$", LicenseLocation::NoLicense), // third-party Gradle launcher script
+            ("(^|/)gradlew\\.bat$", LicenseLocation::NoLicense), // third-party Gradle launcher script
             ("(^|/)LICENSE$", LicenseLocation::NoLicense),
             ("(^|/)LICENSE\\.QT$", LicenseLocation::NoLicense),
             ("(^|/)README$", LicenseLocation::NoLicense),
@@ -525,6 +529,7 @@ static LICENSE_LOCATION_FOR_FILE: LazyLock<Vec<(regex::Regex, LicenseLocation)>>
             ("(^|/)partitions\\.csv$", LicenseLocation::NoLicense),
             ("(^|/)sdkconfig", LicenseLocation::NoLicense), // auto-generated
             ("(^|/)Pipfile$", LicenseLocation::Tag(LicenseTagStyle::shell_comment_style())),
+            ("(^|/)TOKENS_SOURCE$", LicenseLocation::Tag(LicenseTagStyle::shell_comment_style())),
             ("(^|/)\\.npmrc$", LicenseLocation::Tag(LicenseTagStyle::shell_comment_style())),
             ("(^|/)pnpm-lock\\.yaml$", LicenseLocation::NoLicense),
             ("(^|/)biome\\.json$", LicenseLocation::NoLicense),
@@ -537,6 +542,7 @@ static LICENSE_LOCATION_FOR_FILE: LazyLock<Vec<(regex::Regex, LicenseLocation)>>
             ("^editors/tree-sitter-slint/queries/", LicenseLocation::NoLicense), // liberal license
             // directory based matches
             ("(^|/)LICENSES/", LicenseLocation::NoLicense),
+            ("^ui-libraries/material/src/fonts/", LicenseLocation::NoLicense), // third-party fonts, REUSE.toml-annotated
             // Extension matches:
             ("\\.60$", LicenseLocation::Tag(LicenseTagStyle::cpp_style_comment_style())),
             ("\\.60\\.disabled$", LicenseLocation::Tag(LicenseTagStyle::cpp_style_comment_style())),
@@ -553,6 +559,7 @@ static LICENSE_LOCATION_FOR_FILE: LazyLock<Vec<(regex::Regex, LicenseLocation)>>
             ("\\.gitignore$", LicenseLocation::NoLicense),
             ("\\.gltf$", LicenseLocation::NoLicense),
             ("\\.gpg$", LicenseLocation::NoLicense),
+            ("\\.gz$", LicenseLocation::NoLicense),
             ("\\.icns$", LicenseLocation::NoLicense),
             ("\\.ico$", LicenseLocation::NoLicense),
             ("\\.vscodeignore$", LicenseLocation::NoLicense),
@@ -565,11 +572,13 @@ static LICENSE_LOCATION_FOR_FILE: LazyLock<Vec<(regex::Regex, LicenseLocation)>>
             ("\\.h$", LicenseLocation::Tag(LicenseTagStyle::cpp_style_comment_style())),
             ("\\.html$", LicenseLocation::NoLicense),
             ("\\.html\\.in$", LicenseLocation::NoLicense),
+            ("\\.jar$", LicenseLocation::NoLicense),
             ("\\.java$", LicenseLocation::Tag(LicenseTagStyle::cpp_style_comment_style())),
             ("\\.jpg$", LicenseLocation::NoLicense),
             ("\\.js$", LicenseLocation::Tag(LicenseTagStyle::cpp_style_comment_style())),
             ("\\.cjs$", LicenseLocation::Tag(LicenseTagStyle::cpp_style_comment_style())),
             ("\\.json$", LicenseLocation::NoLicense),
+            ("\\.kt$", LicenseLocation::Tag(LicenseTagStyle::cpp_style_comment_style())),
             ("\\.kts$", LicenseLocation::Tag(LicenseTagStyle::cpp_style_comment_style())),
             ("\\.jsonc$", LicenseLocation::NoLicense),
             ("\\.license$", LicenseLocation::NoLicense),
@@ -638,6 +647,10 @@ static LICENSE_FOR_FILE: LazyLock<Vec<(regex::Regex, &'static str)>> = LazyLock:
         ("^editors/grammar/", MIT_LICENSE),
         ("^editors/zed/", MIT_LICENSE),
         ("^helper_crates/const-field-offset/", MIT_OR_APACHE2_LICENSE),
+        ("^helper_crates/material-color-utils/", APACHE2_LICENSE),
+        ("^helper_crates/rounded-polygon/", APACHE2_LICENSE),
+        ("^internal/core/animations/simulations/spring_estimation", APACHE2_LICENSE),
+        ("^internal/core/graphics/shadow\\.rs$", BSD3_LICENSE),
         ("^helper_crates/vtable/", MIT_OR_APACHE2_LICENSE),
         ("^api/cpp/esp-idf/LICENSE$", TRIPLE_LICENSE),
         ("^examples/", MIT_LICENSE),
@@ -663,6 +676,8 @@ const TRIPLE_LICENSE: &str =
 const DUAL_LICENSE_NO_ROYALTY_FREE: &str = "GPL-3.0-only OR LicenseRef-Slint-Software-4.0";
 const MIT_LICENSE: &str = "MIT";
 const MIT_OR_APACHE2_LICENSE: &str = "MIT OR Apache-2.0";
+const APACHE2_LICENSE: &str = "Apache-2.0";
+const BSD3_LICENSE: &str = "BSD-3-Clause";
 
 // This is really just the SPDX expression after the copyright line. The existence of the
 // Copyright prefix is enforced by the tag scanning (tag_start).

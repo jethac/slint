@@ -93,6 +93,14 @@ pub extern "C" fn slint_interpreter_value_new_image(img: &Image) -> Box<Value> {
     Box::new(Value::Image(img.clone()))
 }
 
+/// Construct a new Value in the given memory location as easing curve
+#[unsafe(no_mangle)]
+pub extern "C" fn slint_interpreter_value_new_easing_curve(
+    curve: &i_slint_core::animations::EasingCurve,
+) -> Box<Value> {
+    Box::new(Value::EasingCurve(*curve))
+}
+
 /// Construct a new Value containing a model in the given memory location
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slint_interpreter_value_new_model(
@@ -193,6 +201,16 @@ pub extern "C" fn slint_interpreter_value_to_image(val: &Value) -> Option<&Image
     }
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn slint_interpreter_value_to_easing_curve(
+    val: &Value,
+) -> Option<&i_slint_core::animations::EasingCurve> {
+    match val {
+        Value::EasingCurve(curve) => Some(curve),
+        _ => None,
+    }
+}
+
 /// Construct a new Value containing a DataTransfer
 #[unsafe(no_mangle)]
 pub extern "C" fn slint_interpreter_value_new_data_transfer(
@@ -241,6 +259,28 @@ pub extern "C" fn slint_interpreter_value_to_styled_text(
 ) -> Option<&i_slint_core::styled_text::StyledText> {
     match val {
         Value::StyledText(text) => Some(text),
+        _ => None,
+    }
+}
+
+/// Construct a new Value containing a Shape
+#[unsafe(no_mangle)]
+pub extern "C" fn slint_interpreter_value_new_shape(
+    shape: &i_slint_core::graphics::Shape,
+) -> Box<Value> {
+    // The `repr(C)` payload arriving over FFI may have been mutated behind its
+    // construction id; re-key so morph lookups take the content verify path.
+    let mut shape = shape.clone();
+    shape.unkey();
+    Box::new(Value::Shape(shape))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn slint_interpreter_value_to_shape(
+    val: &Value,
+) -> Option<&i_slint_core::graphics::Shape> {
+    match val {
+        Value::Shape(shape) => Some(shape),
         _ => None,
     }
 }
