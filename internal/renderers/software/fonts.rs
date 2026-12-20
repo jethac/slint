@@ -537,6 +537,8 @@ mod tests {
             weight: 400,
             italic: false,
             sdf: false,
+            variations: Vec::new(),
+            auto_opsz: false,
         });
         let registered = || {
             BITMAP_FONTS.with(|fonts| {
@@ -585,10 +587,10 @@ mod tests {
         };
 
         let layout = text_layout_for_font(&TestFont, &font_request, Some(2.), ScaleFactor::new(1.));
-        assert_eq!(layout.line_height, Some(PhysicalLength::new(10)));
+        assert_eq!(layout.line_height, Some(TextLength::new(10)));
 
         let layout = text_layout_for_font(&TestFont, &font_request, Some(2.), ScaleFactor::new(2.));
-        assert_eq!(layout.line_height, Some(PhysicalLength::new(20)));
+        assert_eq!(layout.line_height, Some(TextLength::new(20)));
     }
 
     fn bitmap(weight: u16, variations: &[(u32, f32, f32)], auto_opsz: bool) -> &'static BitmapFont {

@@ -828,7 +828,7 @@ impl WinitWindowAdapter {
         subclass_window_for_transparent_erase(&*winit_window, self.self_weak.clone());
 
         #[cfg(target_os = "windows")]
-        crate::install_setting_change_subclass(&winit_window);
+        crate::install_setting_change_subclass(&*winit_window);
 
         // Push the host shell's color scheme and accent color to the SlintContext.
         // With `xdg_desktop_settings` the backend-wide portal watcher (spawned in
@@ -2592,7 +2592,7 @@ impl WindowAdapter for WinitWindowAdapter {
             WinitWindowOrNone::HasWindow { window, .. } => {
                 let monitor = window.current_monitor()?;
                 let position = window.outer_position().ok()?;
-                let size = monitor.size();
+                let size = monitor.current_video_mode()?.size();
                 Some((
                     corelib::api::PhysicalSize::new(size.width, size.height),
                     corelib::api::PhysicalPosition::new(position.x, position.y),

@@ -964,7 +964,7 @@ impl Drop for Backend {
 /// `with_msg_hook`). The subclass is removed automatically when the window is
 /// destroyed.
 #[cfg(target_os = "windows")]
-pub(crate) fn install_setting_change_subclass(winit_window: &winit::window::Window) {
+pub(crate) fn install_setting_change_subclass(winit_window: &dyn winit::window::Window) {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};

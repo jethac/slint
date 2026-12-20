@@ -3046,15 +3046,26 @@ mod animation_tests {
                 }
                 (crate::Brush::LinearGradient(x), crate::Brush::LinearGradient(y)) => {
                     x.angle() == y.angle()
+                        && x.color_space() == y.color_space()
                         && same_stops(
                             &x.stops().copied().collect::<alloc::vec::Vec<_>>(),
                             &y.stops().copied().collect::<alloc::vec::Vec<_>>(),
                         )
                 }
-                (crate::Brush::RadialGradient(x), crate::Brush::RadialGradient(y)) => same_stops(
-                    &x.stops().copied().collect::<alloc::vec::Vec<_>>(),
-                    &y.stops().copied().collect::<alloc::vec::Vec<_>>(),
-                ),
+                (crate::Brush::RadialGradient(x), crate::Brush::RadialGradient(y)) => {
+                    x.color_space() == y.color_space()
+                        && same_stops(
+                            &x.stops().copied().collect::<alloc::vec::Vec<_>>(),
+                            &y.stops().copied().collect::<alloc::vec::Vec<_>>(),
+                        )
+                }
+                (crate::Brush::ConicGradient(x), crate::Brush::ConicGradient(y)) => {
+                    x.color_space() == y.color_space()
+                        && same_stops(
+                            &x.stops().copied().collect::<alloc::vec::Vec<_>>(),
+                            &y.stops().copied().collect::<alloc::vec::Vec<_>>(),
+                        )
+                }
                 _ => a == rebuilt,
             };
             assert!(same, "brush round-trip failed for {a:?} -> {b:?}: got {rebuilt:?}");
@@ -3077,9 +3088,33 @@ mod animation_tests {
         ]
         .into_iter()
         .collect();
-        let linear =
-            crate::Brush::LinearGradient(crate::graphics::LinearGradientBrush::new(90.0, stops));
+        let linear = crate::Brush::LinearGradient(
+            crate::graphics::LinearGradientBrush::new(90.0, stops.clone())
+                .with_color_space(crate::graphics::GradientColorSpace::Oklch),
+        );
+        let radial = crate::Brush::RadialGradient(
+            crate::graphics::RadialGradientBrush::new_circle(stops.clone())
+                .with_color_space(crate::graphics::GradientColorSpace::Oklab),
+        );
+        let conic = crate::Brush::ConicGradient(
+            crate::graphics::ConicGradientBrush::new_with_color_space(
+                45.0,
+                crate::graphics::GradientColorSpace::Hsl,
+                [
+                    crate::graphics::GradientStop {
+                        color: crate::Color::from_rgb_u8(255, 0, 0),
+                        position: 0.0,
+                    },
+                    crate::graphics::GradientStop {
+                        color: crate::Color::from_rgb_u8(0, 255, 0),
+                        position: 1.0,
+                    },
+                ],
+            ),
+        );
         check_brush(solid.clone(), solid.clone());
         check_brush(linear.clone(), linear.clone());
+        check_brush(radial.clone(), radial.clone());
+        check_brush(conic.clone(), conic.clone());
     }
 }

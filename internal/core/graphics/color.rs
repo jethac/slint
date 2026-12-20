@@ -636,7 +636,8 @@ impl From<OklchColor> for OklabColor {
 }
 
 /// Below this Oklch chroma, a color is gray and its hue is meaningless.
-const ACHROMATIC_CHROMA: f32 = 0.00001;
+/// Covers the ~0.000103 residual chroma from Compose's f32 D50-adapted sRGB→Oklab matrix on white.
+const ACHROMATIC_CHROMA: f32 = 0.0002;
 
 impl From<OklabColor> for OklchColor {
     fn from(oklab: OklabColor) -> Self {

@@ -953,7 +953,7 @@ pub mod builtin_structs {
         ($(
             $(#[doc = $struct_doc:literal])*
             $(#[non_exhaustive])?
-            $(#[derive(Copy, Eq)])?
+            $(#[derive(Copy $(, Eq)?)])?
             $(#[since($since:literal)])?
             $vis:vis struct $Name:ident {
                 $( $(#[doc = $field_doc:literal])* $(#[since($field_since:literal)])? $field:ident : $field_type:ident $(= $field_default:tt)?, )*

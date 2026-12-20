@@ -1070,11 +1070,12 @@ impl<'a, S: PaintScene> AnyrenderItemRenderer<'a, S> {
         };
         // The CSS drop-shadow convention Slint follows: the Gaussian's
         // standard deviation is half the blur radius.
-        let blur_filter = || {
+        let blur_filter = |bounds: kurbo::Rect| {
             (blur > 0.).then(|| {
-                Arc::new(anyrender::Filter::single(anyrender::filters::FilterEffect::blur(
-                    (blur / 2.) as f32,
-                )))
+                Arc::new(anyrender::Filter::single(
+                    anyrender::filters::FilterEffect::blur((blur / 2.) as f32),
+                    bounds,
+                ))
             })
         };
         let src_over = peniko::BlendMode::new(peniko::Mix::Normal, peniko::Compose::SrcOver);
@@ -1099,16 +1100,30 @@ impl<'a, S: PaintScene> AnyrenderItemRenderer<'a, S> {
                 1.0,
                 transform,
                 &layer_clip,
-                blur_filter(),
+                blur_filter(layer_clip),
                 None,
             );
             let brush = peniko::BrushRef::Solid(to_peniko_color(color));
-            self.scene.fill(fill_style, transform, brush, None, &path);
+            self.scene.fill(
+                fill_style,
+                transform,
+                brush,
+                None,
+                &path,
+                anyrender::AntiAliasing::Enabled,
+            );
             if spread > 0. {
                 let stroke = kurbo::Stroke::new(2. * spread)
                     .with_join(kurbo::Join::Round)
                     .with_caps(kurbo::Cap::Round);
-                self.scene.stroke(&stroke, transform, brush, None, &path);
+                self.scene.stroke(
+                    &stroke,
+                    transform,
+                    brush,
+                    None,
+                    &path,
+                    anyrender::AntiAliasing::Enabled,
+                );
             } else if spread < 0. {
                 // Erode the silhouette: subtract the band a stroke of width
                 // 2·|spread| covers, via a nested destination-out layer.
@@ -1124,7 +1139,14 @@ impl<'a, S: PaintScene> AnyrenderItemRenderer<'a, S> {
                 let band = kurbo::Stroke::new(2. * spread.abs())
                     .with_join(kurbo::Join::Round)
                     .with_caps(kurbo::Cap::Round);
-                self.scene.stroke(&band, transform, peniko::BrushRef::Solid(opaque), None, &path);
+                self.scene.stroke(
+                    &band,
+                    transform,
+                    peniko::BrushRef::Solid(opaque),
+                    None,
+                    &path,
+                    anyrender::AntiAliasing::Enabled,
+                );
                 self.scene.pop_layer();
             }
             self.scene.pop_layer();
@@ -1138,6 +1160,7 @@ impl<'a, S: PaintScene> AnyrenderItemRenderer<'a, S> {
                 peniko::BrushRef::Solid(to_peniko_color(color)),
                 None,
                 &clip_rect,
+                anyrender::AntiAliasing::Enabled,
             );
 
             let hole_target =
@@ -1149,10 +1172,17 @@ impl<'a, S: PaintScene> AnyrenderItemRenderer<'a, S> {
                 1.0,
                 transform,
                 &clip_rect,
-                blur_filter(),
+                blur_filter(clip_rect),
                 None,
             );
-            self.scene.fill(fill_style, transform, peniko::BrushRef::Solid(opaque), None, &hole);
+            self.scene.fill(
+                fill_style,
+                transform,
+                peniko::BrushRef::Solid(opaque),
+                None,
+                &hole,
+                anyrender::AntiAliasing::Enabled,
+            );
             if spread > 0. {
                 // The hole is eroded: subtract the stroke band via a nested
                 // destination-out layer.
@@ -1168,14 +1198,28 @@ impl<'a, S: PaintScene> AnyrenderItemRenderer<'a, S> {
                 let band = kurbo::Stroke::new(2. * spread)
                     .with_join(kurbo::Join::Round)
                     .with_caps(kurbo::Cap::Round);
-                self.scene.stroke(&band, transform, peniko::BrushRef::Solid(opaque), None, &hole);
+                self.scene.stroke(
+                    &band,
+                    transform,
+                    peniko::BrushRef::Solid(opaque),
+                    None,
+                    &hole,
+                    anyrender::AntiAliasing::Enabled,
+                );
                 self.scene.pop_layer();
             } else if spread < 0. {
                 // The hole is dilated: the stroke band joins the hole.
                 let band = kurbo::Stroke::new(2. * spread.abs())
                     .with_join(kurbo::Join::Round)
                     .with_caps(kurbo::Cap::Round);
-                self.scene.stroke(&band, transform, peniko::BrushRef::Solid(opaque), None, &hole);
+                self.scene.stroke(
+                    &band,
+                    transform,
+                    peniko::BrushRef::Solid(opaque),
+                    None,
+                    &hole,
+                    anyrender::AntiAliasing::Enabled,
+                );
             }
             self.scene.pop_layer();
             self.scene.pop_layer();

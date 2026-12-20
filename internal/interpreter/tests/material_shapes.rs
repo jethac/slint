@@ -96,7 +96,7 @@ fn material_shapes_match_golden() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../ui-libraries/material/src/ui/styling/generated"
     ))]));
-    let result = spin_on::spin_on(compiler.build_from_source(code.into(), Default::default()));
+    let result = i_slint_compiler::poll_ready(compiler.build_from_source(code.into(), Default::default()));
     assert!(!result.has_errors(), "{:?}", result.diagnostics().collect::<Vec<_>>());
     let instance = result.component("TestCase").unwrap().create().unwrap();
 

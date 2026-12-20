@@ -194,7 +194,10 @@ impl RenderingMetricsCollector {
 
         if let Some(overlay_rect) = self.overlay_rect() {
             renderer.save_state();
-            renderer.combine_clip(overlay_rect, Default::default());
+            renderer.combine_clip(
+                overlay_rect,
+                &crate::graphics::ElementOutline::Rectangle(Default::default()),
+            );
             renderer.draw_string(
                 &format!("FPS: {}", self.collected_frame_data_since_second_ago.borrow().len()),
                 crate::Color::from_rgb_u8(0, 128, 128),

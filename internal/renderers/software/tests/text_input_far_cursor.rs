@@ -109,6 +109,8 @@ static TALL_FONT: BitmapFont = BitmapFont {
     weight: 400,
     italic: false,
     sdf: true,
+    variations: Slice::from_slice(&[]),
+    auto_opsz: false,
 };
 
 #[test]

@@ -203,24 +203,6 @@ fn screen_space_affine(rotation: RotationInfo) -> shadow::Affine {
     }
 }
 
-/// The inverse of [`transform_continuous`]: maps a rendered point back to
-/// the frame it was drawn in before the renderer's rotation.
-fn untransform_continuous(
-    mut p: euclid::Point2D<f32, PhysicalPx>,
-    info: RotationInfo,
-) -> euclid::Point2D<f32, PhysicalPx> {
-    if info.orientation.is_transpose() {
-        core::mem::swap(&mut p.x, &mut p.y);
-    }
-    if info.orientation.mirror_height() {
-        p.y = info.screen_size.height as f32 - p.y;
-    }
-    if info.orientation.mirror_width() {
-        p.x = info.screen_size.width as f32 - p.x;
-    }
-    p
-}
-
 impl<T: Copy + NumCast + core::ops::Sub<Output = T>> Transform for euclid::Rect<T, PhysicalPx> {
     fn transformed(self, info: RotationInfo) -> Self {
         let one = T::from(1).unwrap();
@@ -3287,9 +3269,9 @@ impl<'a, T: RasterCommandSink> SoftwareItemRenderer<'a, T> {
             match fill {
                 BrushFill::Solid(color) => {
                     let color = PremultipliedRgbaColor::from(color);
-                    (color.alpha > 0).then_some(path::Paint::Solid(color))
+                    (color.alpha > 0).then_some(Paint::Solid(color))
                 }
-                BrushFill::Gradient => Some(path::Paint::Gradient(gradients)),
+                BrushFill::Gradient => Some(Paint::Gradient(gradients.into())),
             }
         };
 
@@ -3297,12 +3279,14 @@ impl<'a, T: RasterCommandSink> SoftwareItemRenderer<'a, T> {
         if !background.is_transparent()
             && let Some(paint) = resolve_paint(background)
         {
-            self.processor.process_filled_path(
-                physical_geom,
-                clipped_geom,
-                to_commands(contours),
-                paint,
-                outline.fill_rule(),
+            self.raster_commands.push(
+                RasterCommand::FilledPath {
+                    path_geometry: physical_geom,
+                    clip_geometry: clipped_geom,
+                    commands: to_commands(contours),
+                    paint,
+                    fill_rule: outline.fill_rule(),
+                },
                 &self.rounded_clips,
             );
         }
@@ -3325,15 +3309,17 @@ impl<'a, T: RasterCommandSink> SoftwareItemRenderer<'a, T> {
                 line_cap: i_slint_core::items::LineCap::Butt,
                 line_join: i_slint_core::items::LineJoin::Miter,
                 miter_limit: 4.,
-                dash_array: &[],
+                dash_array: Vec::new(),
                 dash_offset: 0.,
             };
-            self.processor.process_stroked_path(
-                physical_geom,
-                clipped_geom,
-                commands,
-                paint,
-                stroke_style,
+            self.raster_commands.push(
+                RasterCommand::StrokedPath {
+                    path_geometry: physical_geom,
+                    clip_geometry: clipped_geom,
+                    commands,
+                    paint,
+                    style: stroke_style,
+                },
                 &self.rounded_clips,
             );
         }
@@ -3442,7 +3428,9 @@ impl<'a, T: RasterCommandSink> SoftwareItemRenderer<'a, T> {
         let args = target_pixel_buffer::DrawTextureArgs {
             data: target_pixel_buffer::TextureDataContainer::Shared {
                 buffer: SharedBufferData::AlphaMap {
-                    data: fonts::GlyphAlphaMap::Rendered(Rc::from(blurred)),
+                    data: fonts::GlyphAlphaMap::Rendered(
+                        i_slint_core::shared_pointer::SharedPtr::from(blurred),
+                    ),
                     width: w as u16,
                     sdf: false,
                 },
@@ -3457,7 +3445,8 @@ impl<'a, T: RasterCommandSink> SoftwareItemRenderer<'a, T> {
             rotation: RenderingRotation::NoRotation,
             tiling: None,
         };
-        self.processor.process_target_texture(&args, clip, &self.rounded_clips);
+        self.raster_commands
+            .push(RasterCommand::TargetTexture { texture: args, clip }, &self.rounded_clips);
     }
 
     /// Returns the color, mixed with the current_state's alpha
@@ -4184,7 +4173,9 @@ impl<T: RasterCommandSink> i_slint_core::item_rendering::ItemRenderer
             let args = target_pixel_buffer::DrawTextureArgs {
                 data: target_pixel_buffer::TextureDataContainer::Shared {
                     buffer: SharedBufferData::AlphaMap {
-                        data: fonts::GlyphAlphaMap::Rendered(layer.mask),
+                        data: fonts::GlyphAlphaMap::Rendered(
+                            i_slint_core::shared_pointer::SharedPtr::from(layer.mask.as_ref()),
+                        ),
                         width: width as u16,
                         sdf: false,
                     },
@@ -4199,7 +4190,10 @@ impl<T: RasterCommandSink> i_slint_core::item_rendering::ItemRenderer
                 rotation: RenderingRotation::NoRotation,
                 tiling: None,
             };
-            self.processor.process_target_texture(&args, clipped.cast(), &self.rounded_clips);
+            self.raster_commands.push(
+                RasterCommand::TargetTexture { texture: args, clip: clipped.cast() },
+                &self.rounded_clips,
+            );
         }
     }
 

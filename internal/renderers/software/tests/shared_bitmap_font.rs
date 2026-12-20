@@ -75,6 +75,8 @@ const fn static_font(family_name: &'static [u8], sdf: bool) -> BitmapFont {
         weight: 400,
         italic: false,
         sdf,
+        variations: Slice::from_slice(&[]),
+        auto_opsz: false,
     }
 }
 
@@ -111,6 +113,8 @@ fn shared_font(
         weight: 400,
         italic: false,
         sdf,
+        variations: Vec::new(),
+        auto_opsz: false,
     })
 }
 

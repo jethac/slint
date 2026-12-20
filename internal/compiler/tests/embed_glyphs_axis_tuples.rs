@@ -35,11 +35,16 @@ fn compile_full(
         );
     }
     let mut diag = BuildDiagnostics::default();
-    let syntax_node = parse(source.into(), Some(std::path::Path::new("main.slint")), &mut diag);
+    let syntax_node = parse(
+        source.into(),
+        Some(i_slint_compiler::source_path::SourcePath::new("main.slint")),
+        None,
+        &mut diag,
+    );
     let mut config = CompilerConfiguration::new(OutputFormat::Llr);
     config.embed_resources = i_slint_compiler::EmbedResourcesKind::EmbedTextures;
     config.exclude_vector_fonts = exclude_vector_fonts;
-    let (doc, diag, loader) = spin_on::spin_on(compile_syntax_node(syntax_node, diag, config));
+    let (doc, diag, loader) = i_slint_compiler::poll_ready(compile_syntax_node(syntax_node, diag, config));
     (doc, diag.to_string_vec(), loader)
 }
 
@@ -49,7 +54,7 @@ fn bitmap_variations(doc: &Document) -> Vec<(String, u16, Vec<(u32, f32)>)> {
         .iter()
         .filter_map(|r| match &r.kind {
             EmbeddedResourcesKind::BitmapFontData(font) => Some((
-                font.family_name.clone(),
+                String::from_utf8(font.family_name.clone()).unwrap(),
                 font.weight,
                 font.variations.iter().map(|v| (v.tag, v.value)).collect::<Vec<_>>(),
             )),

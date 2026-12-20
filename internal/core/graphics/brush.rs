@@ -1378,10 +1378,22 @@ impl BrushChannelLayout {
         match self {
             Self::Solid => Brush::SolidColor(Color::from_oklab_channels(&channels[0..4])),
             Self::Linear { stops } => {
-                let mut v = SharedVector::with_capacity(1 + stops);
+                let headers = self.header_count();
+                let mut v = SharedVector::with_capacity(LinearGradientBrush::HEADER + stops);
                 v.push(GradientStop { color: Default::default(), position: channels[0] });
+                // The color space isn't a channel: it comes from the linear end of the pair.
+                let color_space = match (from, to) {
+                    (Brush::LinearGradient(g), _) | (_, Brush::LinearGradient(g)) => {
+                        g.color_space()
+                    }
+                    _ => GradientColorSpace::Srgb,
+                };
+                v.push(GradientStop {
+                    color: Default::default(),
+                    position: encode_color_space(color_space),
+                });
                 for i in 0..*stops {
-                    v.push(stop_at(1 + i * 5));
+                    v.push(stop_at(headers + i * 5));
                 }
                 Brush::LinearGradient(LinearGradientBrush(v))
             }
@@ -1402,31 +1414,45 @@ impl BrushChannelLayout {
                     };
                     v.push(GradientStop { color: Default::default(), position: value });
                 }
-                // The shape isn't a channel: it comes from the radial end of the pair.
-                let shape = match (from, to) {
-                    (Brush::RadialGradient(g), _) | (_, Brush::RadialGradient(g)) => g.shape(),
-                    _ => RADIAL_GRADIENT_SHAPE_CIRCLE,
+                // The shape and color space aren't channels: they come from the radial end of the pair.
+                let (shape, color_space) = match (from, to) {
+                    (Brush::RadialGradient(g), _) | (_, Brush::RadialGradient(g)) => {
+                        (g.shape(), g.color_space())
+                    }
+                    _ => (RADIAL_GRADIENT_SHAPE_CIRCLE, GradientColorSpace::Srgb),
                 };
                 v.push(GradientStop { color: Default::default(), position: shape });
+                v.push(GradientStop {
+                    color: Default::default(),
+                    position: encode_color_space(color_space),
+                });
                 for i in 0..*stops {
                     v.push(stop_at(headers + i * 5));
                 }
                 Brush::RadialGradient(RadialGradientBrush(v))
             }
             Self::Conic { stops } => {
+                let headers = self.header_count();
                 let mut v = SharedVector::with_capacity(ConicGradientBrush::HEADER + stops);
                 v.push(GradientStop { color: Default::default(), position: channels[0] });
-                for (i, channel) in
-                    channels.iter().enumerate().take(ConicGradientBrush::HEADER).skip(1)
-                {
+                for (i, channel) in channels.iter().enumerate().take(headers).skip(1) {
                     let value = match self.header_value(from, i) {
                         None => f32::NAN,
                         _ => *channel,
                     };
                     v.push(GradientStop { color: Default::default(), position: value });
                 }
+                // The color space isn't a channel: it comes from the conic end of the pair.
+                let color_space = match (from, to) {
+                    (Brush::ConicGradient(g), _) | (_, Brush::ConicGradient(g)) => g.color_space(),
+                    _ => GradientColorSpace::Srgb,
+                };
+                v.push(GradientStop {
+                    color: Default::default(),
+                    position: encode_color_space(color_space),
+                });
                 for i in 0..*stops {
-                    v.push(stop_at(ConicGradientBrush::HEADER + i * 5));
+                    v.push(stop_at(headers + i * 5));
                 }
                 Brush::ConicGradient(ConicGradientBrush(v))
             }
